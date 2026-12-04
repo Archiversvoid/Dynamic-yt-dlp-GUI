@@ -1,14 +1,26 @@
-# Dynamic version 1.1.0
+# Dynamic 1.2.0
 
-The initial release of **Dynamic**—a simple, free, open-source yt-dlp GUI for Windows 10 and 11. Download video and audio from YouTube, YouTube Music, Instagram, TikTok, Reddit, SoundCloud, and 1,000+ other supported sites.
+Dynamic now runs natively on all three systems.
 
-## Features
+## What's new
+- **macOS** (Apple Silicon and Intel) and **Linux** (x86_64) builds.
+- yt-dlp and ffmpeg are downloaded for your system and kept in your user data folder, so they stay up to date and never touch the app itself.
+- Dark/light theme follows the system on every platform.
+- Opening a second copy brings the running one to the front.
+- "Show in folder" uses your system's file manager.
 
-- **Video & Audio Downloads** – Choose your preferred video resolution or switch to audio and select an MP3 bitrate, with an estimated file size shown before you download.
-- **Precision Clip Trimming (TrimLoad)** – Preview the video in-app, set exact start and end timestamps, and download only the segment you need.
-- **Live Downloads Tab** – Track real-time progress, download speed, ETA, and thumbnails, with plain-language error messages if something goes wrong.
-- **Dark & Light Themes** – Automatically matches your Windows system theme or lets you pick your preference in Settings.
-- **Built-in Updater** – Keep `yt-dlp`, `ffmpeg`, and Dynamic up to date from **Settings > Update** with incremental updates and scheduled helper checks.
-- **System Tray Support** – Closing the main window keeps Dynamic running quietly in the system tray for quick access.
-- **First-Run Setup Wizard** – Guided onboarding that walks through the terms and downloads `yt-dlp` and `ffmpeg` automatically.
-- **Clean & Private** – No ads, accounts, or analytics.
+## Downloads
+| System | File |
+|---|---|
+| Windows | `Dynamic-Setup-1.2.0.exe` |
+| macOS, Apple Silicon | `Dynamic-1.2.0-macos-arm64.dmg` |
+| macOS, Intel | `Dynamic-1.2.0-macos-x86_64.dmg` |
+| Linux | `Dynamic-1.2.0-x86_64.AppImage` or `Dynamic-1.2.0-linux-x86_64.tar.gz` |
+
+Each file has a matching `.sha256.txt` to check your download.
+
+## Good to know
+- **Not code-signed.** If macOS blocks the app, right-click it and choose Open, or go to System Settings â†’ Privacy & Security â†’ Open Anyway. Windows SmartScreen may also warn: choose More info â†’ Run anyway.
+- **Linux:** the AppImage needs FUSE 2 (`sudo apt install libfuse2` on Ubuntu 22.04+). No FUSE? Use the `.tar.gz` and run `Dynamic/Dynamic`. Some desktops have no system tray (stock GNOME); closing the window quits Dynamic there.
+- **Updates:** Windows updates inside the app. On macOS and Linux, download the new version from this page.
+- **Apple Silicon:** the ffmpeg download is an Intel build and needs Rosetta (`softwareupdate --install-rosetta`), or install ffmpeg with `brew install ffmpeg`.
