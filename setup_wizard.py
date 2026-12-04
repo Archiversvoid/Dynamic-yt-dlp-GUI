@@ -9,6 +9,7 @@ colours, the pill-shaped scroll area, and the same downloads Settings > Update u
 """
 import json
 import os
+import sys
 import threading
 
 from PySide6.QtCore import QObject, QRectF, Qt, Signal
@@ -341,7 +342,9 @@ class SetupWizard(QDialog):
 
     def showEvent(self, event):
         super().showEvent(event)
-        try:                                                # the same always-white title bar the app has
+        try:                                                # the same always-white title bar the app has (Windows only)
+            if sys.platform != "win32":
+                return
             import ctypes
             hwnd = int(self.winId())
             for attr in (20, 19):
@@ -360,11 +363,11 @@ def run_setup_wizard(app=None, force=False):
 
 if __name__ == "__main__":              # python setup_wizard.py  ->  preview the wizard (always shown, nothing is saved as "done")
     import sys
+    from PySide6.QtWidgets import QApplication
+    _app = QApplication(sys.argv)
     try:
-        import launcher                 # the same dark/light choice the app makes at start
+        import launcher                 # the same dark/light choice the app makes at start (it needs the QApplication)
         launcher._init_theme()
     except Exception:
         pass
-    from PySide6.QtWidgets import QApplication
-    _app = QApplication(sys.argv)
     print("Launch / Skip pressed - the app would open now" if run_setup_wizard(_app, force=True) else "Closed without finishing")

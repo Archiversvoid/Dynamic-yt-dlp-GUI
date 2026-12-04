@@ -105,6 +105,8 @@ def _init_theme():
 
 
 def _set_app_id():
+    if sys.platform != "win32":
+        return                           # taskbar grouping is a Windows thing
     # Same AppUserModelID main.py sets, so the taskbar groups the splash and
     # the real window as one app. Harmless no-op off Windows.
     try:
@@ -133,7 +135,7 @@ def _make_splash(app):
     p.setBrush(Qt.BrushStyle.NoBrush)
     p.drawRoundedRect(QRectF(0.5, 0.5, w - 1, h - 1), 14, 14)
 
-    title = QFont("Segoe UI", 30)
+    title = QFont(app.font().family(), 30)
     title.setLetterSpacing(QFont.SpacingType.AbsoluteSpacing, 6)
     p.setFont(title)
     p.setPen(theme.qc("#FFFFFF", "text"))
@@ -147,7 +149,7 @@ def _make_splash(app):
 
     splash = QSplashScreen(pm, Qt.WindowType.WindowStaysOnTopHint)
     _mark("QSplashScreen object created")
-    msg_font = QFont("Segoe UI", 10)
+    msg_font = QFont(app.font().family(), 10)
     splash.setFont(msg_font)
     return splash
 
@@ -159,13 +161,22 @@ def _status(splash, app, text):
     app.processEvents()
 
 
+
+def _wants_wizard():
+    """Windows: the installer's Finish button starts us with --setup. macOS/Linux have no installer to do that, so the
+    compiled app shows the setup guide on its first run (run_setup_wizard itself skips it once it is done)."""
+    if "--setup" in sys.argv or "--setup-force" in sys.argv:
+        return True
+    return sys.platform != "win32" and bool(getattr(sys, "frozen", False))
+
+
 def main():
     # Already running (hidden in the tray)? Ask that copy to show itself and exit at once - this is what
     # makes launching the app again instant. Done before Qt or anything heavy is imported.
-    from src.core.single_instance import claim_or_wake
-    if not claim_or_wake(restart="--restart" in sys.argv):
-        return
-    if getattr(sys, "frozen", False):
+    from src.core.single_instance import claim_or_wake, claim_or_wake_qt, uses_qt_backend
+    if not uses_qt_backend() and not claim_or_wake(restart="--restart" in sys.argv):
+        return                                    # Windows: the named-mutex check, before Qt is imported
+    if sys.platform == "win32" and getattr(sys, "frozen", False):
         # The compiled app ships without Qt's FFmpeg video backend (about 75 MB); use Windows' own (Media Foundation)
         # unless that plugin is present in this install.
         _ff = Path(sys.executable).resolve().parent / "_internal" / "PySide6" / "plugins" / "multimedia" / "ffmpegmediaplugin.dll"
@@ -177,7 +188,6 @@ def main():
             if getattr(sys, _name, None) is None:
                 setattr(sys, _name, open(os.devnull, _mode, encoding="utf-8"))
     _set_app_id()
-    _init_theme()
 
     from PySide6.QtWidgets import QApplication, QMessageBox
 
@@ -185,7 +195,13 @@ def main():
         _install_qt_capture()
     app = QApplication(sys.argv)
     _mark("QApplication created (PySide6 imported)")
-    if "--setup" in sys.argv or "--setup-force" in sys.argv:          # started by the installer's Finish button: first-run setup
+    if uses_qt_backend() and not claim_or_wake_qt(restart="--restart" in sys.argv):
+        return                                    # macOS/Linux: another copy was found and asked to show itself
+    _init_theme()                                 # needs the QApplication: QStyleHints.colorScheme() reads the system theme
+    if sys.platform != "win32":
+        app.setApplicationName("Dynamic")
+        app.setDesktopFileName("dynamic")         # lets Wayland/GNOME match the window to dynamic.desktop (icon, taskbar)
+    if _wants_wizard():          # started by the installer's Finish button: first-run setup
         try:
             from setup_wizard import run_setup_wizard
             if not run_setup_wizard(app, force="--setup-force" in sys.argv):

@@ -1,5 +1,4 @@
 """Dynamic - entry point. Composes the window from the mixins in src/ui/mixins."""
-import ctypes
 import os
 import sys
 import theme
@@ -20,10 +19,12 @@ from src.ui.styles import (
     TEAL_ACCENT)
 
 
-try:
-    ctypes.windll.shell32.SetCurrentProcessExplicitAppUserModelID('mycompany.myapp.1.0')
-except Exception:
-    pass
+if sys.platform == "win32":                      # taskbar grouping (Windows only)
+    try:
+        import ctypes
+        ctypes.windll.shell32.SetCurrentProcessExplicitAppUserModelID('mycompany.myapp.1.0')
+    except Exception:
+        pass
 
 
 class DynamicPC(WindowMixin, HomeMixin, DownloadsMixin, SettingsMixin, UpdatesMixin, AboutMixin, QMainWindow):
@@ -89,10 +90,12 @@ def configure_app(app):
 
 
 def main():
-    from src.core.single_instance import claim_or_wake
-    if not claim_or_wake(restart="--restart" in sys.argv):            # already running (hidden in the tray): it has been asked to show itself
+    from src.core.single_instance import claim_or_wake, claim_or_wake_qt, uses_qt_backend
+    if not uses_qt_backend() and not claim_or_wake(restart="--restart" in sys.argv):            # already running (hidden in the tray): it has been asked to show itself
         return
     app = QApplication(sys.argv)
+    if uses_qt_backend() and not claim_or_wake_qt(restart="--restart" in sys.argv):
+        return                                    # macOS/Linux: another copy was found and asked to show itself
     configure_app(app)
     window = DynamicPC()
     window.show()

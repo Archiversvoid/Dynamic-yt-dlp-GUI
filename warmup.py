@@ -44,6 +44,9 @@ import sys
 import time
 from pathlib import Path
 
+if __name__ == "__main__" and sys.platform != "win32":
+    sys.exit("warmup.py is a Windows-only tool (it uses the registry and the Windows file cache).")
+
 RUN_NAME = "DynamicWarmup"
 RUN_KEY = r"Software\Microsoft\Windows\CurrentVersion\Run"
 WINDOW_TITLE = "Dynamic"
