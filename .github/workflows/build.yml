@@ -1,4 +1,17 @@
 name: Build release
+
+# Builds Dynamic for Windows, macOS (Apple Silicon + Intel) and Linux (x86_64 AppImage) and attaches everything to ONE
+# GitHub release. Nothing reaches the app until the release is PUBLISHED.
+#
+#  A) From here: Actions -> "Build release" -> "Run workflow", type the version (e.g. 1.1.2).
+#     It builds THAT version and leaves a DRAFT release "v1.1.2" with the files attached. Open it under Releases, write the
+#     notes and press "Publish release". Leave the version empty for a test build (files kept on the run, no release).
+#
+#  B) From Releases: "Draft a new release" -> choose a tag -> type  v1.1.2  (or 1.1.2) ("Create new tag") -> write the notes ->
+#     Publish. Creating that tag starts this workflow: it builds THE TAG'S VERSION and attaches the files to your release.
+#     (Tick "Set as a pre-release" first if you want apps to ignore it until the files are there.)
+#
+# You never edit this file for a new version: the version comes from the box / the tag.
 on:
   push:
     tags:
@@ -12,19 +25,21 @@ on:
         default: ""
 
 permissions:
-  contents: write                    # needed to create the release and attach files
+  contents: write
 
 jobs:
-  build:
-    runs-on: windows-latest
-    timeout-minutes: 45
-    env:
-      PYTHONUTF8: "1"
-      QT_QPA_PLATFORM: offscreen
+  plan:
+    runs-on: ubuntu-latest
+    outputs:
+      version: ${{ steps.plan.outputs.version }}
+      tag: ${{ steps.plan.outputs.tag }}
+      build: ${{ steps.plan.outputs.build }}
+      new_release: ${{ steps.plan.outputs.new_release }}
     steps:
       - uses: actions/checkout@v4
 
       - name: Work out the version and what to do
+        id: plan
         shell: bash
         env:
           INPUT_VERSION: ${{ inputs.version }}
@@ -52,62 +67,119 @@ jobs:
               fi
             fi
           fi
-          { echo "VERSION=$V"; echo "TAG=$TAG"; echo "BUILD=$BUILD"; echo "NEW_RELEASE=$NEW_RELEASE"; } >> "$GITHUB_ENV"
+          { echo "version=$V"; echo "tag=$TAG"; echo "build=$BUILD"; echo "new_release=$NEW_RELEASE"; } >> "$GITHUB_OUTPUT"
           {
             echo "### Dynamic build"
             if [ -n "$V" ]; then echo "- Version being built: **$V** (from the $SOURCE; tag \`$TAG\`)"; else echo "- Test build (no version typed): uses the version written in src/core/app_info.py"; fi
             if [ "$BUILD" = no ]; then echo "- Skipped: the release already has its files"; fi
           } >> "$GITHUB_STEP_SUMMARY"
 
+  check-downloads:
+    runs-on: ubuntu-latest
+    continue-on-error: true            # a warning, not a blocker: tells you early if a yt-dlp / ffmpeg download link has moved
+    steps:
+      - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
-        if: ${{ env.BUILD != 'no' }}
+        with:
+          python-version: "3.12"
+      - name: Check the yt-dlp / ffmpeg download links for every system
+        run: python scripts/check_downloads.py
+
+  build:
+    needs: plan
+    if: ${{ needs.plan.outputs.build != 'no' }}
+    name: Build (${{ matrix.name }})
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { name: Windows,      os: windows-latest }
+          - { name: macOS-arm64,  os: macos-latest }        # Apple Silicon
+          - { name: macOS-x86_64, os: macos-15-intel }      # Intel (adjust the runner label if GitHub renames it)
+          - { name: Linux-x86_64, os: ubuntu-22.04 }        # older glibc = runs on more distributions
+    env:
+      PYTHONUTF8: "1"
+      QT_QPA_PLATFORM: offscreen
+      VERSION: ${{ needs.plan.outputs.version }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
           cache: pip
 
-      - name: Install the Python packages
-        if: ${{ env.BUILD != 'no' }}
-        run: python -m pip install -r requirements.txt
+      - name: Linux - Qt system libraries and appimagetool
+        if: ${{ runner.os == 'Linux' }}
+        shell: bash
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libegl1 libgl1 libxkbcommon-x11-0 libxcb-cursor0 libxcb-icccm4 libxcb-image0 libxcb-keysyms1 \
+            libxcb-randr0 libxcb-render-util0 libxcb-shape0 libxcb-xinerama0 libxcb-xkb1 libdbus-1-3 libfontconfig1 libpulse0
+          wget -q https://github.com/AppImage/appimagetool/releases/download/continuous/appimagetool-x86_64.AppImage -O appimagetool
+          chmod +x appimagetool
+          sudo mv appimagetool /usr/local/bin/appimagetool
 
-      - name: Install the current Inno Setup
-        if: ${{ env.BUILD != 'no' }}
+      - name: Windows - Inno Setup
+        if: ${{ runner.os == 'Windows' }}
         shell: pwsh
         run: choco upgrade innosetup -y --no-progress
 
-      - name: Build (app + installer + update zip)
-        if: ${{ env.BUILD != 'no' }}
+      - name: Install the Python packages
+        run: python -m pip install -r requirements.txt
+
+      - name: Build
         shell: bash
         run: |
           if [ -n "$VERSION" ]; then python build.py --ci --version "$VERSION"; else python build.py --ci; fi
 
       - name: List what was built
-        if: ${{ env.BUILD != 'no' }}
-        shell: pwsh
-        run: Get-ChildItem dist, Output | Where-Object { -not $_.PSIsContainer } | Select-Object Name, @{n='MB';e={[math]::Round($_.Length/1MB,1)}}
+        shell: bash
+        run: ls -la dist Output 2>/dev/null || true
 
-      - name: Keep the files (test build)
-        if: ${{ env.BUILD != 'no' && env.VERSION == '' }}
+      - name: Keep the files
         uses: actions/upload-artifact@v4
         with:
-          name: Dynamic-test-build
+          name: build-${{ matrix.name }}
+          if-no-files-found: error
           path: |
             Output/*.exe
-            dist/*-update.zip
+            Output/*.dmg
+            Output/*.AppImage
+            Output/*.tar.gz
             Output/*.sha256.txt
+            dist/*-update.zip
             dist/*.sha256.txt
 
+  release:
+    needs: [plan, build]
+    if: ${{ needs.plan.outputs.build != 'no' && needs.plan.outputs.version != '' }}
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: build-*
+          merge-multiple: true
+          path: release-files
+
+      - name: List the files
+        run: find release-files -type f | sort
+
       - name: Attach to the release
-        if: ${{ env.BUILD != 'no' && env.VERSION != '' }}
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: ${{ env.TAG }}
+          tag_name: ${{ needs.plan.outputs.tag }}
           target_commitish: ${{ github.sha }}
-          draft: ${{ env.NEW_RELEASE == 'true' && 'true' || '' }}
-          name: ${{ env.NEW_RELEASE == 'true' && format('Dynamic {0}', env.VERSION) || '' }}
-          generate_release_notes: ${{ env.NEW_RELEASE == 'true' }}
-          fail_on_unmatched_files: false        # the first version (1.1.0) has no update zip; build.py --ci checks the rest
+          draft: ${{ needs.plan.outputs.new_release == 'true' && 'true' || '' }}
+          name: ${{ needs.plan.outputs.new_release == 'true' && format('Dynamic {0}', needs.plan.outputs.version) || '' }}
+          generate_release_notes: ${{ needs.plan.outputs.new_release == 'true' }}
+          fail_on_unmatched_files: false
           files: |
-            Output/*.exe
-            dist/*-update.zip
-            Output/*.sha256.txt
-            dist/*.sha256.txt
+            release-files/**/*.exe
+            release-files/**/*.dmg
+            release-files/**/*.AppImage
+            release-files/**/*.tar.gz
+            release-files/**/*-update.zip
+            release-files/**/*.sha256.txt
