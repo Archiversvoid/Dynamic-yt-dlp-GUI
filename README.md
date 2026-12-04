@@ -10,7 +10,7 @@
   <a href="https://github.com/Archiversvoid/Dynamic-yt-dlp-GUI/releases/latest"><img src="https://img.shields.io/github/v/release/Archiversvoid/Dynamic-yt-dlp-GUI?color=1fc8aa&label=release" alt="Latest release"></a>
   <a href="https://github.com/Archiversvoid/Dynamic-yt-dlp-GUI/releases"><img src="https://img.shields.io/github/downloads/Archiversvoid/Dynamic-yt-dlp-GUI/total?color=1fc8aa" alt="Downloads"></a>
   <a href="LICENSE"><img src="https://img.shields.io/github/license/Archiversvoid/Dynamic-yt-dlp-GUI?color=1fc8aa" alt="License: GPL-3.0"></a>
-  <img src="https://img.shields.io/badge/platform-Windows%2010%20%7C%2011-0078d6" alt="Platform: Windows 10 and 11">
+  <img src="https://img.shields.io/badge/platform-Windows%20%7C%20macOS%20%7C%20Linux-0078d6" alt="Platform: Windows, macOS and Linux">
   <a href="https://github.com/Archiversvoid/Dynamic-yt-dlp-GUI/actions/workflows/build.yml"><img src="https://github.com/Archiversvoid/Dynamic-yt-dlp-GUI/actions/workflows/build.yml/badge.svg" alt="Build"></a>
   <a href="https://discord.gg/D2x2MVmre"><img src="https://img.shields.io/badge/chat-Discord-5865F2?logo=discord&logoColor=white" alt="Discord"></a>
 </p>
@@ -64,6 +64,14 @@
 **Requirements:** Windows 10 or 11 (64-bit) and an internet connection for the first setup. No administrator rights are needed.
 
 By default Dynamic installs to `%LOCALAPPDATA%\Programs\Dynamic`; you can pick another folder in the installer.
+
+### macOS and Linux
+
+Dynamic also runs natively on macOS (Apple Silicon and Intel) and on Linux (x86_64). These builds are **not code-signed or notarized**, so the system asks for confirmation the first time.
+
+- **macOS:** download `Dynamic-x.y.z-macos-arm64.dmg` (M1/M2/M3/M4) or `Dynamic-x.y.z-macos-x86_64.dmg` (Intel), drag **Dynamic** into *Applications*, then **right-click > Open** the first time (or run `xattr -dr com.apple.quarantine /Applications/Dynamic.app`). Dynamic finds ffmpeg from Homebrew (`brew install ffmpeg`) automatically, or downloads one for you.
+- **Linux:** download `Dynamic-x.y.z-x86_64.AppImage`, make it executable (`chmod +x Dynamic-*.AppImage`) and run it. AppImages need FUSE 2 - on Ubuntu 22.04 and newer run `sudo apt install libfuse2` (or start it with `--appimage-extract-and-run`). You may also need `sudo apt install libxcb-cursor0`. No FUSE at all? Use `Dynamic-x.y.z-linux-x86_64.tar.gz` instead: unpack it and run `Dynamic/Dynamic`. If your desktop has no system tray (stock GNOME), closing the window quits Dynamic.
+- **Updates:** on macOS and Linux Dynamic still tells you when a new version is out, but you download it from the release page (the in-place updater is Windows-only). yt-dlp and ffmpeg update from **Settings > Update** as usual.
 
 ### Updating
 
