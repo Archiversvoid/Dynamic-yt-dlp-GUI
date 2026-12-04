@@ -52,20 +52,25 @@ def set_mode(m):
 
 # ------------------------------------------------------------ which theme?
 def system_prefers_light():
-    if sys.platform == "win32":
-        try:
-            import winreg
-            with winreg.OpenKey(winreg.HKEY_CURRENT_USER,
-                                r"Software\Microsoft\Windows\CurrentVersion\Themes\Personalize") as k:
-                return winreg.QueryValueEx(k, "AppsUseLightTheme")[0] == 1
-        except Exception:
-            pass
+    """True/False for the operating system's colour scheme, from Qt itself: QStyleHints.colorScheme() (Qt 6.5+) knows
+    Windows 10/11, macOS and the Linux desktops. It needs the QApplication; when the system doesn't say (Unknown) the
+    palette decides."""
     try:
-        from PySide6.QtGui import QGuiApplication
         from PySide6.QtCore import Qt
-        if QGuiApplication.instance() is None:
+        from PySide6.QtGui import QGuiApplication
+        app = QGuiApplication.instance()
+        if app is None:
             return False
-        return QGuiApplication.styleHints().colorScheme() == Qt.ColorScheme.Light
+        try:
+            scheme = QGuiApplication.styleHints().colorScheme()
+            if scheme == Qt.ColorScheme.Light:
+                return True
+            if scheme == Qt.ColorScheme.Dark:
+                return False
+        except AttributeError:              # Qt older than 6.5
+            pass
+        light = app.palette().window().color().lightness() > 127
+        return light
     except Exception:
         return False
 
