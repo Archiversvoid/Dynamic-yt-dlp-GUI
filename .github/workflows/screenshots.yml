@@ -6,15 +6,16 @@ on:
 jobs:
   screenshot:
     strategy:
+      fail-fast: false
       matrix:
         os: [ubuntu-latest, macos-latest]
     runs-on: ${{ matrix.os }}
 
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
 
       - name: Set up Python 3.12
-        uses: actions/setup-python@v5
+        uses: actions/setup-python@v6
         with:
           python-version: '3.12'
 
@@ -22,7 +23,7 @@ jobs:
         if: runner.os == 'Linux'
         run: |
           sudo apt-get update
-          sudo apt-get install -y xvfb libxcb-cursor0 libegl1 libxkbcommon-x11-0
+          sudo apt-get install -y xvfb imagemagick libxcb-cursor0 libegl1 libxkbcommon-x11-0
 
       - name: Install Python packages
         run: |
@@ -34,7 +35,7 @@ jobs:
         run: |
           xvfb-run -s "-screen 0 1280x800x24" bash -c "
             python main.py &
-            sleep 5
+            sleep 6
             import -window root screenshot-linux.png
           "
 
@@ -42,11 +43,11 @@ jobs:
         if: runner.os == 'macOS'
         run: |
           python main.py &
-          sleep 5
+          sleep 6
           screencapture -x screenshot-macos.png
 
       - name: Upload screenshots
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v5
         with:
           name: screenshots-${{ runner.os }}
           path: screenshot-*.png
