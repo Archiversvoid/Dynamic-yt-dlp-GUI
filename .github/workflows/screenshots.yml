@@ -1,0 +1,52 @@
+name: Capture Cross-Platform Screenshots
+
+on:
+  workflow_dispatch:
+
+jobs:
+  screenshot:
+    strategy:
+      matrix:
+        os: [ubuntu-latest, macos-latest]
+    runs-on: ${{ matrix.os }}
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Set up Python 3.12
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+
+      - name: Install Linux dependencies
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y xvfb libxcb-cursor0 libegl1 libxkbcommon-x11-0
+
+      - name: Install Python packages
+        run: |
+          pip install -r requirements.txt
+          pip install yt-dlp
+
+      - name: Launch app and capture screenshot (Linux)
+        if: runner.os == 'Linux'
+        run: |
+          xvfb-run -s "-screen 0 1280x800x24" bash -c "
+            python main.py &
+            sleep 5
+            import -window root screenshot-linux.png
+          "
+
+      - name: Launch app and capture screenshot (macOS)
+        if: runner.os == 'macOS'
+        run: |
+          python main.py &
+          sleep 5
+          screencapture -x screenshot-macos.png
+
+      - name: Upload screenshots
+        uses: actions/upload-artifact@v4
+        with:
+          name: screenshots-${{ runner.os }}
+          path: screenshot-*.png
