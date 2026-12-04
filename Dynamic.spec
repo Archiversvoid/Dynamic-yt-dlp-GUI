@@ -1,28 +1,35 @@
 # -*- mode: python ; coding: utf-8 -*-
-# Dynamic - PyInstaller spec. ONE-FOLDER build: nothing is packed into a single exe.
+# Dynamic - PyInstaller spec for Windows, macOS and Linux. One-FOLDER builds (macOS also gets a Dynamic.app bundle).
 #
-#     py build.py                    (runs this, then makes the installer)
-#     py -m PyInstaller Dynamic.spec --noconfirm --clean       (just this step)
+#     py build.py  /  python3 build.py        runs this, then makes the installer / .dmg / AppImage
+#     python -m PyInstaller Dynamic.spec --noconfirm --clean        (just this step)
 #
-# Output: dist\Dynamic\Dynamic.exe plus an _internal folder holding the libraries. The installer (Dynamic.iss)
-# adds the read-only app files next to it (icons, Terms/Changelog). Nothing user-specific is built in.
+# Where the read-only app files (icons, font, Terms/Changelog) live:
+#   Windows  next to Dynamic.exe - the installer (or this spec, for dist\Dynamic) puts them there
+#   macOS / Linux  inside the bundle: they are PyInstaller data files here (src/paths.py reads them from there)
 #
-# What is deliberately NOT in the build (this is where the old 261 MB went):
-#   * PyQt6 / PyQt5     the app uses PySide6 only. Two Qt bindings in one build make PyInstaller abort - that was the
-#                       "problem" when PyQt6 was added to the old spec. (Only the legacy src/core/Fetcher.py imported it.)
-#   * Qt's FFmpeg backend (QtMultimedia's video engine, ~75 MB of avcodec/avformat/... DLLs). The preview player uses
-#                       Windows' built-in Media Foundation backend instead (launcher.py selects it).
-#   * Every Qt module the app doesn't import (WebEngine, Qml, Quick, 3D, Charts, PDF, ...): the old spec used
-#                       collect_all('PySide6'), which copies ALL of Qt.
-#   * yt-dlp and ffmpeg they are separate programs in bin\ (yt-dlp.exe, ffmpeg.exe) that the app starts when needed.
-#                       That is also why curl_cffi is not bundled: yt-dlp.exe carries everything it needs itself.
+# What is deliberately NOT in the build:
+#   * PyQt6 / PyQt5     the app uses PySide6 only (two Qt bindings in one build make PyInstaller abort)
+#   * Every Qt module the app doesn't import (WebEngine, Qml, Quick, 3D, Charts, PDF, ...)
+#   * yt-dlp and ffmpeg they are separate programs the app starts (and downloads for you), never bundled
+#   * Windows only: Qt's FFmpeg video backend (~75 MB) - the preview uses Windows' own media engine (launcher.py selects it)
 #
-# Want broader preview-codec support (VP9/AV1) at the cost of ~75 MB? Set USE_QT_FFMPEG_BACKEND = True.
+# macOS: set DYNAMIC_TARGET_ARCH=universal2 (or arm64 / x86_64) to choose the architecture; by default the machine's own.
+import os
+import re
+import sys
 from pathlib import Path
 
-USE_QT_FFMPEG_BACKEND = False
+IS_WIN = sys.platform == "win32"
+IS_MAC = sys.platform == "darwin"
+USE_QT_FFMPEG_BACKEND = False        # Windows only: True keeps Qt's FFmpeg backend (VP9/AV1 previews) at ~75 MB more
 
 ROOT = Path(SPECPATH)
+
+
+def app_version():
+    m = re.search(r'APP_VERSION\s*=\s*"([^"]+)"', (ROOT / "src" / "core" / "app_info.py").read_text(encoding="utf-8"))
+    return m.group(1) if m else "0.0.0"
 
 
 def project_modules():
@@ -51,30 +58,53 @@ EXCLUDES = [
     "PySide6.QtOpenGLWidgets", "PySide6.QtConcurrent", "PySide6.QtPrintSupport", "PySide6.QtSpatialAudio",
 ]
 
+extra_datas = []
+if not IS_WIN:
+    for _name in ("icons", "assets"):
+        if (ROOT / _name).is_dir():
+            extra_datas.append((str(ROOT / _name), _name))
+    for _pattern in ("TERMS*", "CHANGELOG*"):
+        for _f in ROOT.glob(_pattern):
+            if _f.is_file():
+                extra_datas.append((str(_f), "."))
+
 a = Analysis(
     [str(ROOT / "launcher.py")],
     pathex=[str(ROOT)],
     binaries=[],
-    datas=[],
-    hiddenimports=project_modules(),
+    datas=extra_datas,
+    hiddenimports=project_modules() + ["platformdirs"],
     hookspath=[],
     runtime_hooks=[],
     excludes=EXCLUDES,
     noarchive=False,
 )
 
-# Trim what PyInstaller's Qt hooks still pull in
-_DROP = ["opengl32sw"]                                                       # software OpenGL (~20 MB) - not needed
-if not USE_QT_FFMPEG_BACKEND:
-    _DROP += ["avcodec", "avformat", "avutil", "swresample", "swscale", "avdevice", "avfilter", "postproc", "ffmpegmediaplugin"]
-a.binaries = [b for b in a.binaries if not Path(b[0]).name.lower().startswith(tuple(_DROP))]
+# Trim what PyInstaller's Qt hooks still pull in (Windows)
+_DROP = []
+if IS_WIN:
+    _DROP = ["opengl32sw"]                                                   # software OpenGL (~20 MB) - not needed
+    if not USE_QT_FFMPEG_BACKEND:
+        _DROP += ["avcodec", "avformat", "avutil", "swresample", "swscale", "avdevice", "avfilter", "postproc", "ffmpegmediaplugin"]
+if _DROP:
+    a.binaries = [b for b in a.binaries if not Path(b[0]).name.lower().startswith(tuple(_DROP))]
 a.datas = [d for d in a.datas if not d[0].lower().endswith(".qm")]            # Qt's own translation files
 
 pyz = PYZ(a.pure)
 
-_icon = ROOT / "icons" / "icon 2.ico"                     # the thumbnail Explorer shows for Dynamic.exe
-if not _icon.exists():
-    _icon = ROOT / "icons" / "icon.ico"
+if IS_WIN:
+    _icon = ROOT / "icons" / "icon 2.ico"                    # the thumbnail Explorer shows for Dynamic.exe
+    if not _icon.exists():
+        _icon = ROOT / "icons" / "icon.ico"
+elif IS_MAC:
+    _icon = Path(os.environ["DYNAMIC_ICNS"]) if os.environ.get("DYNAMIC_ICNS") else None      # made by build.py
+else:
+    _icon = None
+_icon_arg = str(_icon) if (_icon is not None and _icon.exists()) else None
+
+exe_kwargs = {}
+if IS_MAC and os.environ.get("DYNAMIC_TARGET_ARCH"):
+    exe_kwargs["target_arch"] = os.environ["DYNAMIC_TARGET_ARCH"]
 exe = EXE(
     pyz,
     a.scripts,
@@ -85,21 +115,39 @@ exe = EXE(
     strip=False,
     upx=False,                       # UPX slows startup and upsets antivirus
     console=False,
-    icon=str(_icon) if _icon.exists() else None,
+    icon=_icon_arg,
+    **exe_kwargs,
 )
 coll = COLLECT(exe, a.binaries, a.datas, strip=False, upx=False, name="Dynamic")
 
-# >>> app files next to the exe
+if IS_MAC:
+    app = BUNDLE(
+        coll,
+        name="Dynamic.app",
+        icon=_icon_arg,
+        bundle_identifier="com.archiversvoid.dynamic",
+        info_plist={
+            "CFBundleName": "Dynamic",
+            "CFBundleDisplayName": "Dynamic",
+            "CFBundleShortVersionString": app_version(),
+            "CFBundleVersion": app_version(),
+            "NSHighResolutionCapable": True,
+            "LSMinimumSystemVersion": "11.0",
+        },
+    )
+
+# >>> app files next to the exe (Windows)
 # Put the read-only app files next to Dynamic.exe (the installer does the same), so dist\Dynamic runs on its own
 # however this spec was started - the icons, the font, Terms and Changelog, and an empty bin\ folder.
-import shutil
-_dist = Path(DISTPATH) / "Dynamic"
-for _name in ("icons", "assets"):
-    if (ROOT / _name).is_dir():
-        shutil.copytree(ROOT / _name, _dist / _name, dirs_exist_ok=True)
-for _pattern in ("TERMS*", "CHANGELOG*"):
-    for _f in ROOT.glob(_pattern):
-        if _f.is_file():
-            shutil.copy2(_f, _dist / _f.name)
-(_dist / "bin").mkdir(exist_ok=True)
+if IS_WIN:
+    import shutil
+    _dist = Path(DISTPATH) / "Dynamic"
+    for _name in ("icons", "assets"):
+        if (ROOT / _name).is_dir():
+            shutil.copytree(ROOT / _name, _dist / _name, dirs_exist_ok=True)
+    for _pattern in ("TERMS*", "CHANGELOG*"):
+        for _f in ROOT.glob(_pattern):
+            if _f.is_file():
+                shutil.copy2(_f, _dist / _f.name)
+    (_dist / "bin").mkdir(exist_ok=True)
 # <<< app files next to the exe

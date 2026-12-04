@@ -1,4 +1,7 @@
 # What the build needs (CI installs exactly this).
 # For repeatable builds pin the versions you tested locally:  pip show PySide6 pyinstaller
-PySide6>=6.6
+PySide6>=6.5
 pyinstaller>=6.3
+platformdirs>=3.0
+# only to make the macOS .icns and the Linux AppImage icon at build time
+Pillow; sys_platform != "win32"
