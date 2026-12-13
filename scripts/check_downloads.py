@@ -18,6 +18,7 @@ def links():
     found = {}
     for os_key, arch in SYSTEMS:
         found[pi.YTDLP_BASE + pi.ytdlp_asset_name(os_key, arch)] = (os_key, arch)
+        found[pi.deno_download_url(None, os_key, arch)] = (os_key, arch)
         for url, _kind in pi.ffmpeg_sources(os_key, arch):
             found[url] = (os_key, arch)
     for os_key, arch, url in EXTRA:
