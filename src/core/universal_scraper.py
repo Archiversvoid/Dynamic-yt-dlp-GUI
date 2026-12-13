@@ -14,7 +14,14 @@ from typing import Iterator
 
 def _find_binary(name: str):
     script_dir = Path(__file__).resolve().parent
-    for candidate in [name, name + ".exe"]:
+    try:                                       # the app's own copy (bin folder / saved location) first
+        from src.core.binaries import get_binary_path
+        found = get_binary_path(name)
+        if found:
+            return str(found)
+    except Exception:
+        pass
+    for candidate in ([name, name + ".exe"] if sys.platform == "win32" else [name]):
         p = script_dir / candidate
         if p.exists():
             return str(p)
@@ -171,7 +178,7 @@ def fetch_formats(url: str) -> dict:
     which starts instantly - see downloader.fetch_formats. This only runs if the library is missing.)"""
     cmd = [_ytdlp(), "--dump-json", "--no-playlist", "--no-warnings", "--quiet"]
     if "youtube.com" in url or "youtu.be" in url:
-        cmd += ["--extractor-args", "youtube:player_client=tv,web_safari"]      # same clients TrimLoad uses
+        pass          # YouTube: yt-dlp picks its own clients (the forced tv,web_safari list capped quality at 1080p and made the JS puzzle slower)
     cmd.append(url)
     try:
         # 90 s, not 25: a cold start (unpacking, antivirus scan, empty cache) can take a while

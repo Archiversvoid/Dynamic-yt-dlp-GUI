@@ -17,6 +17,9 @@ class AppSignals(QObject):
     app_update_checked = Signal(object)         # {'manual', 'info', 'error'}
     app_update_progress = Signal(int)           # percent downloaded
     app_update_done = Signal(bool, str)         # ok, new version | error text
+    home_login = Signal(int, dict, object, object)    # run id, auth info, start, end: Home needs a sign-in
+    login_required = Signal(object)              # a download item needs a sign-in
+    notice = Signal(int, str)                    # run id, 'deno' | 'cookies': a toast while a link is processed
 
 
 class DownloadItem:

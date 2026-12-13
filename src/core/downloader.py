@@ -4,7 +4,14 @@ import shutil
 import sys
 import urllib.request
 from urllib.parse import urlparse
-from src.core import ytdlp_cli
+import time
+
+import os
+
+import json
+
+from src.core import infocache, notices, ytdlp_auth, ytdlp_cli
+from src.core.cookies import cookies_path, has_cookies, user_agent_for
 from src.core.binaries import ffmpeg_location, get_binary_path, ytdlp_exe
 from src.paths import favicon_dir, FROZEN, logs_dir, repo_root
 
@@ -18,6 +25,8 @@ yt_dlp = None  # imported lazily - see _get_yt_dlp(). Importing it eagerly at
 def _get_yt_dlp():
     """The yt-dlp Python module, or None. Only a run from source with the package installed has it; a compiled
     build runs the standalone yt-dlp.exe from bin\\ instead (src/core/ytdlp_cli.py)."""
+    if os.environ.get("DYNAMIC_USE_PIP_YTDLP") != "1" and ytdlp_exe() is not None:
+        return None            # the standalone yt-dlp program (what Settings > Update manages) - also from source, so VS Code behaves like the compiled app
     global yt_dlp
     if yt_dlp:
         return yt_dlp
@@ -52,7 +61,7 @@ def warm_up_ytdlp():
 _AUDIO_ONLY_DOMAINS = (
     "music.youtube.com", "soundcloud.com", "spotify.com",
     "tidal.com", "deezer.com", "music.apple.com", "apple.com",
-    "bandcamp.com", "audiomack.com", "reverbnation.com",
+    "bandcamp.com", "reverbnation.com",
     "mixcloud.com",
 )
 
@@ -76,7 +85,6 @@ def _site_name(url):
         if "deezer.com" in host: return "Deezer"
         if "tidal.com" in host: return "Tidal"
         if "bandcamp.com" in host: return "Bandcamp"
-        if "audiomack.com" in host: return "Audiomack"
         if "youtu.be" in host or "youtube.com" in host: return "YouTube"
         host = host.replace("www.","").replace("m.","").replace("music.","")
         return host.split(".")[0].title()
@@ -152,10 +160,10 @@ def _fetch_formats_subprocess(url):
         return {"ok": False, "error": strip_ansi(str(e))}
 
 
-DEFAULT_UA = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/122.0.0.0 Safari/537.36"
+from src.core.cookies import DEFAULT_UA          # one browser identity for everything (also what imported cookies are paired with)
 
 
-def _fetch_formats_exe(url):
+def _fetch_formats_exe(url, cookiefile=None, proxy=None):
     """Home fetch through the standalone yt-dlp.exe."""
     import importlib
     try:
@@ -163,26 +171,30 @@ def _fetch_formats_exe(url):
             scraper = importlib.import_module("src.core.universal_scraper")
         except ImportError:
             scraper = importlib.import_module("universal_scraper")
-        info = ytdlp_cli.extract_info(url, DEFAULT_UA, youtube=_is_youtube_url(url))
+        info = ytdlp_cli.extract_info(url, (user_agent_for(url) if cookiefile else None) or DEFAULT_UA, youtube=_is_youtube_url(url), cookies=cookiefile, proxy=proxy)
+        if _is_youtube_url(url):
+            infocache.store(url, info)                  # the download reuses it (no second JS puzzle)
         if not info:
             return {"ok": False, "error": "Could not fetch media info."}
         return scraper.result_from_info(info)
     except Exception as e:
-        return {"ok": False, "error": friendly_error(e)[:200]}
+        return {"ok": False, "error": friendly_error(e)[:200], "raw": strip_ansi(str(e))}
 
 
-def fetch_formats(url):
+def _fetch_formats_once(url, cookiefile=None, proxy=None):
     """Media info + format lists for the Home tab.
 
     Uses the yt-dlp LIBRARY in-process, exactly like TrimLoad does. The Home tab used to start the
     yt-dlp program for every link and kill it after 25 s; on a first launch that program has to
     unpack itself, get scanned by antivirus and build its caches, so it often hit the limit
     ("Fetch operation timed out") and only worked after several retries. It also lacked the
-    player_client=tv,web_safari option TrimLoad passes, which skips YouTube's slow challenge solving."""
+    YouTube settings TrimLoad uses."""
+    if cookiefile:
+        notices.emit("cookies")                     # the "Cookies are in use" toast
     yt = _get_yt_dlp()
     if yt is None:
         if ytdlp_exe() is not None:
-            return _fetch_formats_exe(url)
+            return _fetch_formats_exe(url, cookiefile, proxy)
         if FROZEN:
             return {"ok": False, "error": ytdlp_unavailable_message()}
         return _fetch_formats_subprocess(url)
@@ -193,17 +205,83 @@ def fetch_formats(url):
         except ImportError:
             scraper = importlib.import_module("universal_scraper")
         opts = {"quiet": True, "no_warnings": True, "skip_download": True, "noplaylist": True,
-                "user_agent": DEFAULT_UA, "socket_timeout": 30, "no_color": True, "color": "no_color"}
+                "user_agent": (user_agent_for(url) if cookiefile else None) or DEFAULT_UA, "socket_timeout": 30, "no_color": True, "color": "no_color"}
         if _is_youtube_url(url):
-            opts["extractor_args"] = {"youtube": ["player_client=tv,web_safari"]}
+            pass          # YouTube: yt-dlp picks its own clients (the forced tv,web_safari list capped quality at 1080p and made the JS puzzle slower)
             opts["http_headers"] = {"Accept-Language": "en-US,en;q=0.9"}
+        if cookiefile:
+            opts["cookiefile"] = str(cookiefile)
+        if proxy:
+            opts["proxy"] = proxy
+        if notices.active():
+            opts["logger"] = notices.logger()           # hears "Solving JS challenges using deno" (runs from source)
         with yt.YoutubeDL(opts) as ydl:
             info = ydl.extract_info(url, download=False)
+            if _is_youtube_url(url):
+                infocache.store(url, yt.YoutubeDL.sanitize_info(info, True))
         if not info:
             return {"ok": False, "error": "Could not fetch media info."}
         return scraper.result_from_info(info)
     except Exception as e:
-        return {"ok": False, "error": friendly_error(e)[:200]}
+        return {"ok": False, "error": friendly_error(e)[:200], "raw": strip_ansi(str(e))}
+
+
+def _fetch_with_reload(url, cookiefile, proxy=None):
+    """One fetch, with the small automatic retries for YouTube's passing "page needs to be reloaded"."""
+    res = _fetch_formats_once(url, cookiefile, proxy)
+    for _ in range(ytdlp_auth.RELOAD_RETRIES):
+        if res.get("ok") or not cookiefile or not ytdlp_auth.is_reload(res.get("raw") or res.get("error")):         # a retry costs a whole JS puzzle: only with a login
+            break
+        time.sleep(ytdlp_auth.RELOAD_DELAY)
+        res = _fetch_formats_once(url, cookiefile, proxy)
+    return res
+
+
+def _fetch_try(url, cookiefile):
+    """A fetch; if yt-dlp can't connect, once more through Dynamic's own connection (and keep doing that for the site if it helps)."""
+    proxy = ytdlp_auth.proxy_url() if ytdlp_auth.prefer_proxy(url) else None
+    res = _fetch_with_reload(url, cookiefile, proxy)
+    if not res.get("ok") and not proxy and ytdlp_auth.classify(res.get("raw") or res.get("error")) == ytdlp_auth.NET:
+        ytdlp_auth.note_net(url, False, res.get("raw") or res.get("error"))
+        proxy = ytdlp_auth.proxy_url()
+        if proxy:
+            res = _fetch_with_reload(url, cookiefile, proxy)
+            if res.get("ok") or ytdlp_auth.classify(res.get("raw") or res.get("error")) != ytdlp_auth.NET:
+                ytdlp_auth.remember_proxy(url)           # it connected through Dynamic
+            else:
+                ytdlp_auth.note_net(url, True, res.get("raw") or res.get("error"))
+    return res
+
+
+def fetch_formats(url, prefer_cookies=False):
+    """Home fetch with the sign-in steps. Try without a login (right after the user signed in, or on a site that has already needed it
+    this session: with it). On a login/bot error retry once with this SITE's saved cookies. If that still fails the result carries "auth"
+    and the UI shows Login required (a real login problem, or - on a stubborn site, before any cookies were used - another failure); a
+    broken connection gets a plain message; right after a sign-in the real error is shown (never the screen again)."""
+    saved = cookies_path(url) if has_cookies(url) else None
+    first = saved if (prefer_cookies or (saved is not None and ytdlp_auth.prefers_cookies(url))) else None
+    res = _fetch_try(url, first)
+    if res.get("ok"):
+        if first is not None:
+            ytdlp_auth.remember_cookies(url)
+        return res
+    kind = ytdlp_auth.classify(res.get("raw") or res.get("error"))
+    used = first is not None
+    if first is None and saved is not None and ytdlp_auth.try_cookies(kind, url):
+        used = True
+        res = _fetch_try(url, saved)
+        if res.get("ok"):
+            ytdlp_auth.remember_cookies(url)
+            return res
+        kind = ytdlp_auth.classify(res.get("raw") or res.get("error"))
+    raw = res.get("raw") or res.get("error")
+    if ytdlp_auth.offer_signin(kind, used, url, prefer_cookies):
+        res["auth"] = ytdlp_auth.auth_info(url, raw, "login" if ytdlp_auth.needs_signin(kind, used) else "error")
+    elif kind == ytdlp_auth.NET:
+        res["error"] = ytdlp_auth.network_message(url, raw)
+    elif prefer_cookies and ytdlp_auth.needs_signin(kind, used):
+        res["error"] = ytdlp_auth.signin_rejected_message(url, raw)
+    return res
 
 
 MP3_BITRATES = (32, 40, 48, 56, 64, 80, 96, 112, 128, 160, 192, 224, 256, 320)      # the steps MP3 actually offers
@@ -226,7 +304,7 @@ def parse_kbps(text):
     return int(m.group(1)) if m else None
 
 
-def fetcher_download(url, selected_fid=None, out_dir=None, is_audio=False, start_time=None, end_time=None, audio_bitrate=None):
+def fetcher_download(url, selected_fid=None, out_dir=None, is_audio=False, start_time=None, end_time=None, audio_bitrate=None, prefer_cookies=False):
     # Every path below needs ffmpeg (merging video+audio, audio conversion, trimming). Say so up front
     # instead of downloading everything and failing at the very last step.
     if not ffmpeg_available():
@@ -238,6 +316,14 @@ def fetcher_download(url, selected_fid=None, out_dir=None, is_audio=False, start
     
     q = queue.Queue()
     cli_state = {"proc": None, "stop": False}        # the yt-dlp.exe process, when that is what runs the download
+    cookie_state = {"file": cookies_path(url) if ((prefer_cookies or ytdlp_auth.prefers_cookies(url)) and has_cookies(url)) else None, "reload": ytdlp_auth.RELOAD_RETRIES, "proxy": None,
+                    "info": infocache.fresh_path(url) if _is_youtube_url(url) else None}      # the login / connection / kept info used by this attempt
+
+    def _site_ua():                                      # the browser identity of the cookies in use (None: yt-dlp's own)
+        return user_agent_for(url) if cookie_state["file"] else None
+
+    def _proxy():                                        # Dynamic's own connection, when yt-dlp can't connect by itself (None: yt-dlp's own)
+        return cookie_state["proxy"] or (ytdlp_auth.proxy_url() if ytdlp_auth.prefer_proxy(url) else None)
 
     def format_size(b):
         if not b: return "0 MB"
@@ -295,7 +381,8 @@ def fetcher_download(url, selected_fid=None, out_dir=None, is_audio=False, start
                     return
                 # compiled build: the standalone yt-dlp.exe does the work
                 ytdlp_cli.run_download(q, cli_state, url, selected_fid, out_dir, is_audio, start_time, end_time,
-                                       snap_mp3_bitrate(audio_bitrate), _is_youtube_url(url), friendly_error)
+                                       snap_mp3_bitrate(audio_bitrate), _is_youtube_url(url), friendly_error,
+                                       cookies=cookie_state["file"], user_agent=_site_ua(), proxy=_proxy(), info_json=cookie_state["info"])
                 return
             os.makedirs(out_dir, exist_ok=True)
             ydl_opts = {
@@ -311,7 +398,7 @@ def fetcher_download(url, selected_fid=None, out_dir=None, is_audio=False, start
             }
 
             if _is_youtube_url(url):
-                ydl_opts['extractor_args'] = {'youtube': ['player_client=tv,web_safari']}
+                pass          # YouTube: yt-dlp picks its own clients (the forced tv,web_safari list capped quality at 1080p and made the JS puzzle slower)
                 ydl_opts['http_headers'] = {'Accept-Language': 'en-US,en;q=0.9'}
 
             final_path_holder = {"path": None}
@@ -322,7 +409,13 @@ def fetcher_download(url, selected_fid=None, out_dir=None, is_audio=False, start
                     if fp:
                         final_path_holder['path'] = fp
             ydl_opts['postprocessor_hooks'] = [_pp_hook]
+            if _proxy():
+                ydl_opts['proxy'] = _proxy()          # Dynamic's own connection
             ydl_opts['no_color'] = True; ydl_opts['color'] = 'no_color'   # plain-text errors (no ANSI codes in the card)
+            if cookie_state["file"]:
+                ydl_opts['cookiefile'] = str(cookie_state["file"])
+                if _site_ua():
+                    ydl_opts['user_agent'] = _site_ua()
             _ffdir = ffmpeg_location()
             if _ffdir:
                 ydl_opts['ffmpeg_location'] = _ffdir   # the ffmpeg registered in binary_dir.json / bin\\
@@ -354,7 +447,15 @@ def fetcher_download(url, selected_fid=None, out_dir=None, is_audio=False, start
                 ydl_opts['force_keyframes_at_cuts'] = True
 
             with ydl_mod.YoutubeDL(ydl_opts) as ydl:
-                info = ydl.extract_info(url, download=False)
+                info = None
+                if cookie_state["info"]:                                   # what the first look found (and solved): no second JS puzzle
+                    try:
+                        with open(cookie_state["info"], encoding="utf-8") as fh:
+                            info = json.load(fh)
+                    except (OSError, ValueError):
+                        info = None
+                if info is None:
+                    info = ydl.extract_info(url, download=False)
                 if info is None:
                     raise Exception("Could not extract video information")
                 if info.get('_type') == 'playlist' and info.get('entries'):
@@ -401,12 +502,58 @@ def fetcher_download(url, selected_fid=None, out_dir=None, is_audio=False, start
         while True:
             try:
                 item = q.get(timeout=0.1)
-                yield item
-                if item.get("type") in ("done", "error"):
-                    break
             except queue.Empty:
                 if not t.is_alive():
                     yield {"type": "error", "message": "Download thread terminated unexpectedly"}
                     break
+                continue
+            if item.get("type") == "error":
+                raw = item.get("raw") or item.get("message")
+                kind = ytdlp_auth.classify(raw)
+                if cookie_state["proxy"]:
+                    if kind == ytdlp_auth.NET:
+                        ytdlp_auth.note_net(url, True, raw)
+                    else:
+                        ytdlp_auth.remember_proxy(url)                                                      # it connected through Dynamic: this error is something else
+                if cookie_state["info"] and kind != ytdlp_auth.NET:                                         # the kept info didn't work (an address that expired?): look again, once
+                    infocache.discard(url)
+                    cookie_state["info"] = None
+                    t = threading.Thread(target=run_dl, daemon=True)
+                    t.start()
+                    continue
+                if ytdlp_auth.is_reload(raw) and cookie_state["file"] and cookie_state["reload"] > 0:      # a passing "page needs to be reloaded" - worth a retry only with a login
+                    cookie_state["reload"] -= 1
+                    time.sleep(ytdlp_auth.RELOAD_DELAY)
+                    t = threading.Thread(target=run_dl, daemon=True)
+                    t.start()
+                    continue
+                if kind == ytdlp_auth.NET and not _proxy():                                                 # yt-dlp can't connect: once more through Dynamic's connection
+                    ytdlp_auth.note_net(url, False, raw)
+                    cookie_state["proxy"] = ytdlp_auth.proxy_url()
+                    if cookie_state["proxy"]:
+                        t = threading.Thread(target=run_dl, daemon=True)
+                        t.start()
+                        continue
+                if ytdlp_auth.try_cookies(kind, url) and cookie_state["file"] is None and has_cookies(url):  # Step A: silent retry with the site's login
+                    cookie_state["file"] = cookies_path(url)
+                    cookie_state["reload"] = ytdlp_auth.RELOAD_RETRIES
+                    t = threading.Thread(target=run_dl, daemon=True)
+                    t.start()
+                    continue
+                used = cookie_state["file"] is not None
+                if ytdlp_auth.offer_signin(kind, used, url, prefer_cookies):                                # Step B: the UI offers the sign-in
+                    item["auth"] = ytdlp_auth.auth_info(url, raw, "login" if ytdlp_auth.needs_signin(kind, used) else "error")
+                elif kind == ytdlp_auth.NET:
+                    item["message"] = ytdlp_auth.network_message(url, raw)
+                elif prefer_cookies and ytdlp_auth.needs_signin(kind, used):
+                    item["message"] = ytdlp_auth.signin_rejected_message(url, raw)
+            elif item.get("type") == "done":
+                if cookie_state["proxy"]:
+                    ytdlp_auth.remember_proxy(url)                                                          # it worked through Dynamic: keep doing that
+                if cookie_state["file"]:
+                    ytdlp_auth.remember_cookies(url)                                                        # it worked with the login: start with it next time
+            yield item
+            if item.get("type") in ("done", "error"):
+                break
     finally:
         ytdlp_cli.stop(cli_state)        # cancelled/paused (or finished): make sure no yt-dlp.exe keeps running

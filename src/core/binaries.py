@@ -1,10 +1,11 @@
 """Where yt-dlp and ffmpeg live, and how the app finds them.
 
-  bin\\yt-dlp.exe                     yt-dlp's standalone program (a compiled app runs it as a separate process)
-  bin\\ffmpeg.exe, bin\\ffprobe.exe   the ffmpeg programs
+  Windows   bin\\yt-dlp.exe, bin\\ffmpeg.exe, bin\\ffprobe.exe  (next to the app)
+  macOS     <data folder>/bin/yt-dlp, ffmpeg, ffprobe  - or an install from Homebrew
+  Linux     <data folder>/bin/yt-dlp, ffmpeg, ffprobe  - or one from your package manager
 
 Locations are remembered in binary_dir.json (in the data folder), so the app never has to guess.
-Running from source with the yt-dlp Python package installed, that package is used instead of yt-dlp.exe.
+Running from source with the yt-dlp Python package installed, that package is used instead of the yt-dlp program.
 """
 import json
 import os
@@ -14,13 +15,16 @@ import subprocess
 import sys
 from pathlib import Path
 
+from src.core import platform_info as pi
 from src.paths import FROZEN, app_dir, bin_dir, binary_config
 
 _NO_WINDOW = subprocess.CREATE_NO_WINDOW if sys.platform == "win32" else 0
+# A GUI app on macOS doesn't inherit the shell's PATH, so Homebrew's folders are looked at explicitly
+_EXTRA_DIRS = ("/opt/homebrew/bin", "/usr/local/bin", "/usr/bin")
 
 
 def _exe(name):
-    return name + ".exe" if sys.platform == "win32" else name
+    return pi.exe_name(name)
 
 
 def load_config():
@@ -46,18 +50,36 @@ def set_binary_path(name, path):
     save_config(cfg)
 
 
+def _usable(p):
+    return p.is_file() and (pi.IS_WIN or os.access(p, os.X_OK))
+
+
+def _which(name):
+    found = shutil.which(name)
+    if found:
+        return Path(found)
+    if not pi.IS_WIN:
+        for d in _EXTRA_DIRS:
+            p = Path(d) / name
+            if _usable(p):
+                return p
+    return None
+
+
 def get_binary_path(name):
-    """The saved location, else bin\\ (and, running from source, next to the project or on PATH). None if not found."""
+    """The saved location, else bin/ - and, where a system install is fine, PATH / Homebrew. None if not found.
+    A compiled Windows app only trusts its own bin\\, so "not installed" is accurate there."""
     saved = load_config().get(name)
     candidates = [Path(saved)] if saved else []
     candidates.append(bin_dir / _exe(name))
-    if not FROZEN:                       # a compiled app only trusts its own bin\\, so "not installed" is accurate
+    if not FROZEN:
         candidates.append(app_dir / _exe(name))
-        found = shutil.which(name)
+    if not FROZEN or not pi.IS_WIN:
+        found = _which(_exe(name))
         if found:
-            candidates.append(Path(found))
+            candidates.append(found)
     for c in candidates:
-        if c.is_file():
+        if _usable(c):
             return c
     return None
 
@@ -69,7 +91,7 @@ def ffmpeg_location():
 
 
 def ytdlp_exe():
-    """The standalone yt-dlp.exe, or None."""
+    """The yt-dlp program, or None."""
     return get_binary_path("yt-dlp")
 
 
@@ -90,23 +112,37 @@ def run_version(path, timeout=30):
 
 
 def validate_binary(name, path):
-    """-> (ok, reason). Checks that `path` really is ffmpeg / ffprobe / yt-dlp - a random .exe is refused."""
+    """-> (ok, reason). Checks that `path` really is ffmpeg / ffprobe / yt-dlp - a random program is refused."""
     path = Path(path)
     try:
         if not path.is_file():
             return False, "not a file"
+        low = path.name.lower()
         if name == "yt-dlp":
-            if path.suffix.lower() != ".exe" or not path.name.lower().startswith("yt-dlp"):
-                return False, "expected yt-dlp.exe"
-        elif path.name.lower() != _exe(name):
+            # yt-dlp.exe on Windows; yt-dlp / yt-dlp_macos / yt-dlp_linux ... elsewhere
+            if not low.startswith("yt-dlp") or low.endswith(".exe") != pi.IS_WIN:
+                return False, "expected %s" % ("yt-dlp.exe" if pi.IS_WIN else "the yt-dlp program")
+        elif low != _exe(name):
             return False, "expected %s" % _exe(name)
-        if sys.platform == "win32":
-            with open(path, "rb") as f:
-                if f.read(2) != b"MZ":
-                    return False, "not a Windows program"
+        with open(path, "rb") as f:
+            header = f.read(8)
+        if not pi.header_ok(pi.OS, header):
+            return False, "not a program for this system"
+        if not pi.IS_WIN and not os.access(path, os.X_OK):
+            try:
+                os.chmod(path, path.stat().st_mode | 0o111)
+            except OSError:
+                return False, "not executable"
         if name == "yt-dlp":
             version = run_version(path)
             return (True, version) if re.match(r"^\d{4}\.\d{2}\.\d{2}", version) else (False, "not yt-dlp")
+        if name == "deno":
+            out = subprocess.run([str(path), "--version"], capture_output=True, text=True, timeout=15, creationflags=_NO_WINDOW,
+                                 stdin=subprocess.DEVNULL).stdout
+            first = (out or "").strip().splitlines()[0] if (out or "").strip() else ""
+            if not first.lower().startswith("deno "):
+                return False, "not deno"
+            return True, first.split()[1]
         out = subprocess.run([str(path), "-version"], capture_output=True, text=True, timeout=15, creationflags=_NO_WINDOW,
                              stdin=subprocess.DEVNULL).stdout
         first = (out or "").strip().splitlines()[0].lower() if (out or "").strip() else ""
@@ -125,3 +161,17 @@ def register_validated(name, path):
         probe = path.with_name(_exe("ffprobe"))
         if probe.is_file():
             set_binary_path("ffprobe", probe)
+
+
+def deno_exe():
+    """The deno program (yt-dlp starts it to solve YouTube's JavaScript checks), or None."""
+    return get_binary_path("deno")
+
+
+def prepend_bin_to_path():
+    """Put bin/ first on PATH (once), so yt-dlp - the program or the Python package - finds deno there."""
+    d = str(bin_dir)
+    parts = (os.environ.get("PATH") or "").split(os.pathsep)
+    if parts and parts[0] == d:
+        return
+    os.environ["PATH"] = os.pathsep.join([d] + [p for p in parts if p and p != d])
