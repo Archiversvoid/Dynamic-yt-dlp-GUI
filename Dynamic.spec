@@ -68,12 +68,50 @@ if not IS_WIN:
             if _f.is_file():
                 extra_datas.append((str(_f), "."))
 
+# >>> login window
+# The sign-in window (pywebview) runs as its own process.
+#   Windows / macOS: pywebview and its native glue are part of the build; Dynamic starts itself with --webview-login (launcher.py).
+#   Linux: pywebview needs GTK and WebKitGTK from the system (PyGObject can't be bundled), so the window runs under the system's
+#          python3 - the few pure-Python files it needs ride along in vendor/ (see src/core/cookie_capture.py).
+extra_binaries, extra_hidden = [], []
+
+
+def _collect(pkg):
+    try:
+        from PyInstaller.utils.hooks import collect_all
+        d, b, h = collect_all(pkg)
+        extra_datas.extend(d)
+        extra_binaries.extend(b)
+        extra_hidden.extend(h)
+    except Exception as e:
+        print("note: could not collect %s for the sign-in window: %s" % (pkg, e))
+
+
+if IS_WIN:
+    for _pkg in ("webview", "clr_loader", "pythonnet"):
+        _collect(_pkg)
+elif IS_MAC:
+    for _pkg in ("webview", "objc", "Foundation", "AppKit", "WebKit", "Quartz", "Security", "PyObjCTools"):
+        _collect(_pkg)
+else:
+    import importlib.util
+    for _mod in ("webview", "proxy_tools", "bottle", "typing_extensions"):
+        _spec = importlib.util.find_spec(_mod)
+        if _spec is None:
+            print("note: %s not found - the Linux sign-in window will not work" % _mod)
+        elif _spec.submodule_search_locations:
+            extra_datas.append((list(_spec.submodule_search_locations)[0], "vendor/" + _mod))
+        elif _spec.origin:
+            extra_datas.append((_spec.origin, "vendor"))
+    extra_datas.append((str(ROOT / "src" / "core" / "webview_login.py"), "vendor"))
+# <<< login window
+
 a = Analysis(
     [str(ROOT / "launcher.py")],
     pathex=[str(ROOT)],
-    binaries=[],
+    binaries=extra_binaries,
     datas=extra_datas,
-    hiddenimports=project_modules() + ["platformdirs"],
+    hiddenimports=project_modules() + ["platformdirs"] + extra_hidden,
     hookspath=[],
     runtime_hooks=[],
     excludes=EXCLUDES,

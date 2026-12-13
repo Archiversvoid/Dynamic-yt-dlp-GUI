@@ -5,3 +5,4 @@ pyinstaller>=6.3
 platformdirs>=3.0
 # only to make the macOS .icns and the Linux AppImage icon at build time
 Pillow; sys_platform != "win32"
+pywebview>=5.3
