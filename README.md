@@ -302,7 +302,7 @@ warmup.py — pre-loads heavy modules in the background after launch
 window.py — main application window UI and behavior
 scripts/ — helper and maintenance scripts
 src/ — app dependencies
-.github — workflow file to build Dynamic
+.github/ — workflow file to build Dynamic
 ```
 
 <details>
