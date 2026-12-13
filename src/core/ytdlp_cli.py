@@ -12,13 +12,67 @@ import re
 import shutil
 import signal
 import subprocess
+import threading
+import time
 import sys
 
+from pathlib import Path
+
 from src.core.binaries import ffmpeg_location, get_binary_path
+from src.core import notices
+from src.core.platform_info import IS_WIN
+from src.paths import bin_dir
 
 MISSING_MSG = "yt-dlp isn't installed. Install from settings."
 _NO_WINDOW = subprocess.CREATE_NO_WINDOW if sys.platform == "win32" else 0
-_YOUTUBE = ["--extractor-args", "youtube:player_client=tv,web_safari", "--add-headers", "Accept-Language:en-US,en;q=0.9"]
+_YOUTUBE = ["--add-headers", "Accept-Language:en-US,en;q=0.9"]       # no forced player_client: yt-dlp knows best which clients work today
+_JS_MIN_VERSION = (2025, 11, 12)       # the first yt-dlp release with --js-runtimes (deno is its default JavaScript runtime)
+_version_cache = {}
+
+
+def child_env():
+    """The environment yt-dlp runs in: the folder with deno (bin/) first on PATH, so yt-dlp finds it."""
+    env = os.environ.copy()
+    dirs = [str(bin_dir)]
+    deno = get_binary_path("deno")
+    if deno:
+        dirs.insert(0, str(Path(deno).parent))
+    rest = [p for p in env.get("PATH", "").split(os.pathsep) if p and p not in dirs]
+    env["PATH"] = os.pathsep.join(dict.fromkeys(dirs + rest))
+    return env
+
+
+def _ytdlp_version(path):
+    try:
+        st = os.stat(path)
+        key = (str(path), st.st_mtime_ns, st.st_size)
+    except OSError:
+        return ""
+    if key not in _version_cache:
+        try:
+            out = subprocess.run([str(path), "--version"], capture_output=True, text=True, timeout=60, creationflags=_NO_WINDOW,
+                                 stdin=subprocess.DEVNULL, env=child_env()).stdout
+            _version_cache[key] = out.strip().splitlines()[0].strip()
+        except Exception:
+            _version_cache[key] = ""
+    return _version_cache[key]
+
+
+def _supports_js_runtimes(path):
+    m = re.match(r"^(\d{4})\.(\d{2})\.(\d{2})", _ytdlp_version(path) or "")
+    return bool(m) and tuple(int(x) for x in m.groups()) >= _JS_MIN_VERSION
+
+
+def _js_args(path, youtube):
+    """YouTube: tell yt-dlp where deno is (only if this yt-dlp knows the option - an older one would refuse to run)."""
+    if not youtube:
+        return []
+    deno = get_binary_path("deno")
+    return ["--js-runtimes", "deno:%s" % deno] if (deno and _supports_js_runtimes(path)) else []
+
+
+def _cookie_args(cookies):
+    return ["--cookies", str(cookies)] if cookies else []
 
 
 def exe():
@@ -39,7 +93,7 @@ def _error_text(text):
     return re.sub(r"^ERROR:\s*", "", pick, flags=re.I)
 
 
-def extract_info(url, user_agent, youtube=False, timeout=90):
+def extract_info(url, user_agent, youtube=False, timeout=90, cookies=None, proxy=None):
     """Media info for one video (no playlist), exactly what yt-dlp's Python `extract_info` returns."""
     path = exe()
     if not path:
@@ -48,14 +102,37 @@ def extract_info(url, user_agent, youtube=False, timeout=90):
            "--socket-timeout", "30", "--user-agent", user_agent]
     if youtube:
         cmd += _YOUTUBE
+    cmd += _cookie_args(cookies) + _js_args(path, youtube) + (["--proxy", proxy] if proxy else [])
+    cb = notices.current()
+    watch = bool(youtube and cb is not None and get_binary_path("deno"))
+    if watch:
+        cmd.insert(1, "--verbose")                       # only in verbose mode does yt-dlp say "Solving JS challenges using deno"
     cmd.append(url)
+    proc = subprocess.Popen(cmd, stdout=subprocess.PIPE, stderr=subprocess.PIPE, creationflags=_NO_WINDOW, stdin=subprocess.DEVNULL, env=child_env())
+    box, err_lines = [], []
+
+    def read_out():
+        box.append(proc.stdout.read())
+
+    def read_err():
+        for raw in iter(proc.stderr.readline, b""):
+            err_lines.append(raw)
+            if watch and b"solving js challenge" in raw.lower():
+                notices.emit("deno", cb)
+
+    threads = [threading.Thread(target=read_out, daemon=True), threading.Thread(target=read_err, daemon=True)]
+    for t in threads:
+        t.start()
     try:
-        r = subprocess.run(cmd, capture_output=True, timeout=timeout, creationflags=_NO_WINDOW, stdin=subprocess.DEVNULL)
+        proc.wait(timeout=timeout)
     except subprocess.TimeoutExpired:
+        proc.kill()
         raise RuntimeError("Fetch operation timed out")
-    out = r.stdout.decode("utf-8", "replace").strip()
-    if r.returncode != 0 or not out:
-        raise RuntimeError(_error_text(r.stderr.decode("utf-8", "replace")) or "yt-dlp returned no data")
+    for t in threads:
+        t.join(5)
+    out = (box[0] if box else b"").decode("utf-8", "replace").strip()
+    if proc.returncode != 0 or not out:
+        raise RuntimeError(_error_text(b"".join(err_lines).decode("utf-8", "replace")) or "yt-dlp returned no data")
     try:
         return json.loads(out[out.find("{"):])
     except ValueError:
@@ -108,11 +185,14 @@ def _unique_destination(out_dir, name):
 def _kill_tree(pid):
     if sys.platform == "win32":      # yt-dlp.exe starts a second process of itself, and that one starts ffmpeg: kill the whole tree
         subprocess.run(["taskkill", "/PID", str(pid), "/T", "/F"], capture_output=True, creationflags=_NO_WINDOW)
-    else:
+    else:                                    # its own process group (start_new_session): ffmpeg and friends go with it
         try:
-            os.kill(pid, signal.SIGTERM)
+            os.killpg(os.getpgid(pid), signal.SIGTERM)
         except OSError:
-            pass
+            try:
+                os.kill(pid, signal.SIGTERM)
+            except OSError:
+                pass
 
 
 def stop(state):
@@ -127,7 +207,7 @@ def stop(state):
             pass
 
 
-def run_download(q, state, url, selected_fid, out_dir, is_audio, start_time, end_time, kbps, youtube, to_error):
+def run_download(q, state, url, selected_fid, out_dir, is_audio, start_time, end_time, kbps, youtube, to_error, cookies=None, user_agent=None, proxy=None, info_json=None):
     """Download `url`, putting {"type": "progress" | "done" | "error"} events on `q`."""
     try:
         path = exe()
@@ -155,6 +235,7 @@ def run_download(q, state, url, selected_fid, out_dir, is_audio, start_time, end
             cmd += ["--ffmpeg-location", ffdir]
         if youtube:
             cmd += _YOUTUBE
+        cmd += _cookie_args(cookies) + _js_args(path, youtube) + (["--user-agent", user_agent] if user_agent else []) + (["--proxy", proxy] if proxy else [])
         if is_audio:
             cmd += ["-f", "bestaudio/best", "-x", "--audio-format", "mp3", "--audio-quality", "%dK" % kbps,
                     "--embed-metadata", "--embed-thumbnail"]
@@ -165,10 +246,14 @@ def run_download(q, state, url, selected_fid, out_dir, is_audio, start_time, end
         if start_time is not None and end_time is not None:
             # force_keyframes_at_cuts re-encodes only the small slice at each cut and stream-copies the rest
             cmd += ["--download-sections", "*%.3f-%.3f" % (float(start_time), float(end_time)), "--force-keyframes-at-cuts"]
-        cmd.append(url)
+        if info_json:
+            cmd += ["--load-info-json", str(info_json)]       # what the first look found: no second JS puzzle, the same formats as the list
+        else:
+            cmd.append(url)
 
         proc = subprocess.Popen(cmd, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, stdin=subprocess.DEVNULL,
-                                creationflags=_NO_WINDOW, text=True, encoding="utf-8", errors="replace", bufsize=1)
+                                creationflags=_NO_WINDOW, text=True, encoding="utf-8", errors="replace", bufsize=1,
+                                start_new_session=(not IS_WIN), env=child_env())
         state["proc"] = proc
         tail, processing = [], False
         for line in proc.stdout:
