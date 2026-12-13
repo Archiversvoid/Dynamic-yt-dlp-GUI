@@ -8,7 +8,8 @@ from PySide6.QtCore import Qt, QTimer, QUrl
 from PySide6.QtGui import QCursor, QIcon, QPixmap
 from PySide6.QtMultimedia import QMediaPlayer
 from theme import ss as _ss
-from src.core import ytdlp_cli
+from src.core import ytdlp_auth, ytdlp_cli
+from src.core.cookies import user_agent_for
 from src.core.binaries import ytdlp_exe
 from src.core.downloader import (
     _fetch_favicon_sync, _get_yt_dlp, _site_name, DEFAULT_UA, friendly_error, ytdlp_unavailable_message)
@@ -24,6 +25,10 @@ class TrimProcessingMixin:
     def _process_link(self):
         url = self.url_entry.text().strip()
         if not url: return
+        if not getattr(self, "_login_signal_connected", False):
+            self.signals.login_required.connect(self._on_trim_login)
+            self.signals.notice.connect(self._on_trim_notice)
+            self._login_signal_connected = True
 
         if self._proc_cancel_flag is not None: self._proc_cancel_flag[0] = True
         self._proc_run_id += 1
@@ -40,9 +45,13 @@ class TrimProcessingMixin:
             self.title_lbl.hide(); self.url_entry.hide(); self._clear_processing_slot()
         QTimer.singleShot(300, _cover)
 
-        threading.Thread(target=self._scrape_and_load, args=(url, run_id, cancelled), daemon=True).start()
+        prefer = getattr(self, "_prefer_cookies_once", False)           # right after a sign-in: use the new cookies from the start
+        self._prefer_cookies_once = False
+        threading.Thread(target=self._scrape_and_load, args=(url, run_id, cancelled, prefer), daemon=True).start()
 
-    def _scrape_and_load(self, url, run_id, cancelled):
+    def _scrape_and_load(self, url, run_id, cancelled, prefer_cookies=False):
+        from src.core import infocache, notices
+        notices.set_callback(lambda kind: self.signals.notice.emit(run_id, kind))      # 'Cookies are in use' / 'deno is solving a JS puzzle' toasts
         ydl_mod = _get_yt_dlp()
         if ydl_mod is None and ytdlp_exe() is None:
             self.signals.error.emit(run_id, ytdlp_unavailable_message())
@@ -59,17 +68,35 @@ class TrimProcessingMixin:
             }
 
             if "music.youtube.com" in url:
-                ydl_opts['extractor_args'] = {'youtube': ['player_client=tv,web_safari']}
+                pass          # YouTube: yt-dlp picks its own clients (the forced tv,web_safari list capped quality at 1080p and made the JS puzzle slower)
                 ydl_opts['http_headers'] = {'Accept-Language': 'en-US,en;q=0.9'}
             elif "youtube.com" in url or "youtu.be" in url:
-                ydl_opts['extractor_args'] = {'youtube': ['player_client=tv,web_safari']}
+                pass          # YouTube: yt-dlp picks its own clients (the forced tv,web_safari list capped quality at 1080p and made the JS puzzle slower)
                 ydl_opts['http_headers'] = {'Accept-Language': 'en-US,en;q=0.9'}
 
-            if ydl_mod is not None:
-                with ydl_mod.YoutubeDL(ydl_opts) as ydl:
-                    info = ydl.extract_info(url, download=False)
-            else:                          # compiled build: the standalone yt-dlp.exe
-                info = ytdlp_cli.extract_info(url, DEFAULT_UA, youtube=("youtube.com" in url or "youtu.be" in url))
+            def _extract(cookiefile, proxy=None):
+                if cookiefile:
+                    notices.emit("cookies")
+                if ydl_mod is not None:
+                    opts = dict(ydl_opts)
+                    if cookiefile:
+                        opts['cookiefile'] = str(cookiefile)
+                        opts['user_agent'] = user_agent_for(url) or DEFAULT_UA      # the browser identity of the cookies
+                    if proxy:
+                        opts['proxy'] = proxy                  # Dynamic's own connection
+                    if notices.active():
+                        opts['logger'] = notices.logger()
+                    with ydl_mod.YoutubeDL(opts) as ydl:
+                        found = ydl.extract_info(url, download=False)
+                        if found and ("youtube.com" in url or "youtu.be" in url):
+                            infocache.store(url, ydl.sanitize_info(found, True))       # the download reuses it (no second JS puzzle)
+                        return found
+                # compiled build: the standalone yt-dlp.exe
+                found = ytdlp_cli.extract_info(url, (user_agent_for(url) if cookiefile else None) or DEFAULT_UA, youtube=("youtube.com" in url or "youtu.be" in url), cookies=cookiefile, proxy=proxy)
+                if found and ("youtube.com" in url or "youtu.be" in url):
+                    infocache.store(url, found)
+                return found
+            info = ytdlp_auth.extract_with_retry(_extract, url, prefer_cookies)
             if cancelled[0]: return
             if not info:
                 self.signals.error.emit(run_id, "Could not fetch media info.")
@@ -104,8 +131,35 @@ class TrimProcessingMixin:
 
             if not cancelled[0]: self.signals.loaded.emit(info)
 
+        except ytdlp_auth.AuthRequired as e:
+            if not cancelled[0]: self.signals.login_required.emit(run_id, e.info)
         except Exception as e:
             if not cancelled[0]: self.signals.error.emit(run_id, friendly_error(e)[:200])
+
+    def _on_trim_notice(self, run_id, kind):
+        if run_id != self._proc_run_id: return
+        win = getattr(self, "main_win", None)
+        if win is not None and hasattr(win, "_show_processing_notice"): win._show_processing_notice(kind, "trim:%d" % run_id)
+
+    def _on_trim_login(self, run_id, info):
+        """The link needs a sign-in (cookies): show the Login required screen; once the cookies are saved the same link is processed again."""
+        if run_id != self._proc_run_id: return
+        if self._proc_cancel_flag is not None and self._proc_cancel_flag[0]: return
+        win = getattr(self, "main_win", None)
+        if win is None or not hasattr(win, "_show_login_required"):
+            self.proc_overlay.fail("Login required. Put a cookies.txt exported from your browser in Dynamic's data folder, under cookies/<site>/.")
+            return
+        soft = info.get("reason") == "error"            # not a login error: a site that often needs one. Cancel then shows the real error
+        def _resume():
+            self._prefer_cookies_once = True
+            self._process_link()
+        def _cancel():
+            if soft: self.proc_overlay.fail(info.get("detail") or "Couldn't load this link.")
+            else: self._on_processing_cancel()
+        if not soft:
+            self.proc_overlay.dismiss()
+        if not win._show_login_required(info, _resume, _cancel):
+            _cancel()
 
     def _on_scrape_error(self, run_id, msg):
         if run_id != self._proc_run_id: return
