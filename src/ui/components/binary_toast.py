@@ -87,10 +87,10 @@ class BinaryToastManager(QObject):
     and 'update available' (every page). For the update toast the two buttons are Update/Restart and Remind me later/Later."""
     download_requested = Signal(str)      # the primary button, with the toast's name
     disk_requested = Signal(str)          # the secondary button (for the update toast also its X)
-    ORDER = ("update", "ffmpeg", "yt-dlp")
-    BINARY = ("ffmpeg", "yt-dlp")
+    ORDER = ("update", "ffmpeg", "yt-dlp", "deno")
+    BINARY = ("ffmpeg", "yt-dlp", "deno")
     ALWAYS = ("update",)
-    TEXT = {"ffmpeg": "ffmpeg not installed", "yt-dlp": "yt-dlp not installed"}
+    TEXT = {"ffmpeg": "ffmpeg not installed", "yt-dlp": "yt-dlp not installed", "deno": "deno not installed"}
 
     def __init__(self, window, warning_pixmap, info_pixmap=None):
         super().__init__(window)
