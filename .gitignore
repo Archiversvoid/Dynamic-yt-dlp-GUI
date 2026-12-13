@@ -13,6 +13,8 @@ parts/
 sdist/
 var/
 wheels/
+cookies/
+cookies_imported/
 .installed.cfg
 
 
@@ -39,6 +41,7 @@ new.py
 remove_stale_files.py
 settings.json
 vscode_progressbar.py
+cookies.txt
 
 # --- Sensitive Data & Cookies ---
 *cookies*
