@@ -66,7 +66,7 @@ class HomeMixin:
         the first link you paste doesn't pay for the cold start."""
         threading.Thread(target=warm_up_ytdlp, daemon=True).start()
 
-    def _process_link(self, url, start_time=None, end_time=None):
+    def _process_link(self, url, start_time=None, end_time=None, prefer_cookies=False):
         if not url: return
         self._last_url = url
 
@@ -92,9 +92,14 @@ class HomeMixin:
             if not cancelled[0]: self.signals.home_phase.emit(run_id, key)
 
         def _worker():
+            from src.core import notices
+            notices.set_callback(lambda kind: self.signals.notice.emit(run_id, kind))      # 'Cookies are in use' / 'deno is solving a JS puzzle' toasts
             phase("fetch")
-            res = fetch_formats(url)
+            res = fetch_formats(url, prefer_cookies=prefer_cookies)
             if cancelled[0]: return
+            if res.get("auth"):                                        # the site wants a sign-in
+                self.signals.home_login.emit(run_id, res["auth"], start_time, end_time)
+                return
             if not res.get("ok"):
                 self.signals.home_error.emit(res.get("error", "Unknown error"))
                 return
@@ -180,6 +185,21 @@ class HomeMixin:
         # screen until the user acts, instead of auto-dismissing to a
         # separate fallback screen underneath.
         self.proc_overlay.fail(strip_ansi(msg))
+
+    def _on_home_login(self, run_id, auth, start_time, end_time):
+        """A link needs a sign-in (cookies): show the Login required screen; once the cookies are saved the same link is processed again."""
+        if run_id != self._proc_run_id: return
+        if self._proc_cancel_flag is not None and self._proc_cancel_flag[0]: return
+        url = auth.get("url") or self._last_url
+        soft = auth.get("reason") == "error"            # not a login error: a site that often needs one. Cancel then shows the real error
+        def _resume(): self._process_link(url, start_time, end_time, prefer_cookies=True)
+        def _cancel():
+            if soft: self.proc_overlay.fail(auth.get("detail") or "Couldn't load this link.")
+            else: self._on_processing_cancel()
+        if not soft:
+            self.proc_overlay.dismiss()
+        if not self._show_login_required(auth, _resume, _cancel):
+            _cancel()
 
     def _on_processing_cancel(self):
         if self._proc_cancel_flag is not None: self._proc_cancel_flag[0] = True

@@ -18,7 +18,7 @@ from theme import qc as _qc, ss as _ss
 from src.core.downloader import _site_name
 from src.core.models import DownloadItem
 from src.core.prewarm import FilePrewarm, collect_multimedia_files
-from src.core.single_instance import wait_for_wake
+from src.core.single_instance import uses_qt_backend, wait_for_wake
 from src.ui.mixins.appupdate import AppUpdateMixin
 from src.ui.mixins.binaries import BinariesMixin
 from src.paths import (
@@ -92,6 +92,24 @@ class WindowMixin(BinariesMixin, AppUpdateMixin):
             self._reveal_window()
 
     def _start_wake_listener(self):
+        """A second launch asks this copy to show itself: macOS/Linux use a QLocalServer (src/core/wake_server.py), Windows
+        the named event (see src/core/single_instance.py)."""
+        if uses_qt_backend():
+            from src.core.wake_server import WakeServer
+            self._wake_server = WakeServer(self)
+            self._wake_server.wake.connect(self._reveal_window)
+        else:
+            self._start_wake_listener_windows()
+        if sys.platform == "darwin":                 # a click on the Dock icon while the window is hidden in the menu bar
+            app = QGuiApplication.instance()
+            if app is not None:
+                app.applicationStateChanged.connect(self._on_app_state)
+
+    def _on_app_state(self, state):
+        if state == Qt.ApplicationState.ApplicationActive and not self.isVisible():
+            self._reveal_window()
+
+    def _start_wake_listener_windows(self):
         """A second launch signals a Windows event (see src/core/single_instance.py). This thread waits
         for it and asks the window to show itself."""
         if getattr(self, "_wake_started", False):
@@ -204,7 +222,7 @@ class WindowMixin(BinariesMixin, AppUpdateMixin):
 
     def _load_icons(self):
         self._icons = {}
-        for name in ["home", "scissors", "downloads", "settings", "pause", "play", "trash", "trash red", "retry", "check", "collapse", "expand", "arrow-right", "info", "github", "reddit", "discord", "warning"]:
+        for name in ["home", "scissors", "downloads", "settings", "pause", "play", "trash", "trash red", "retry", "check", "collapse", "expand", "arrow-right", "info", "github", "reddit", "discord", "warning", "cookies"]:
             self._icons[name] = theme.icon(name, repo_root / "icons", cache_dir)
 
     def _load_downloads(self):
@@ -512,6 +530,7 @@ class WindowMixin(BinariesMixin, AppUpdateMixin):
             self._build_settings_tab()
 
         self.stack.setCurrentIndex(idx)
+        if hasattr(self, "_login_tab_changed"): self._login_tab_changed()
         for i, btn in enumerate(self.nav_btns):
             btn.set_active(i == idx)
         if idx == 2: self._ensure_dl_list_loaded()

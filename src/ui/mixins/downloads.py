@@ -281,7 +281,8 @@ class DownloadsMixin:
 
     def _start_download(self, item: DownloadItem):
         def _worker():
-            evts = fetcher_download(item.url, item.selected_fid, item.out_dir, item.is_audio, item.start_time, item.end_time, item.audio_bitrate)
+            prefer = id(item) in getattr(self, "_dl_prefer_cookies", set())          # right after a sign-in: use the new cookies from the start
+            evts = fetcher_download(item.url, item.selected_fid, item.out_dir, item.is_audio, item.start_time, item.end_time, item.audio_bitrate, prefer_cookies=prefer)
             for evt in evts:
                 if item._cancelled: break
                 t = evt.get("type")
@@ -298,7 +299,22 @@ class DownloadsMixin:
                     item.error_raw = evt.get("raw", "")
                     self._log_download_error(item)
                     self.signals.refresh_card.emit(item)
+                    if evt.get("auth"):                                    # the site wants a sign-in
+                        if not hasattr(self, "_dl_auth"): self._dl_auth = {}
+                        self._dl_auth[id(item)] = evt["auth"]
+                        self.signals.login_required.emit(item)
         item._thread = threading.Thread(target=_worker, daemon=True); item._thread.start()
+
+    def _on_download_login(self, item):
+        """A download needs a sign-in: show the Login required screen; once the cookies are saved the download starts again by itself."""
+        auth = getattr(self, "_dl_auth", {}).pop(id(item), None)
+        if not auth: return
+        def _resume():
+            if not hasattr(self, "_dl_prefer_cookies"): self._dl_prefer_cookies = set()
+            self._dl_prefer_cookies.add(id(item))
+            item.status, item.error_msg, item.percent = "active", "", 0.0
+            self._start_download(item); self._refresh_single_card(item)
+        self._show_login_required(auth, _resume, None)
 
     def _log_download_error(self, item):
         try:

@@ -6,11 +6,14 @@ from PySide6.QtWidgets import QHBoxLayout, QLabel, QVBoxLayout, QWidget
 from theme import ss as _ss
 from src.core.app_info import APP_VERSION
 from src.core.updater import (
-    _ffmpeg_display_text, _log_update_error, _SCHEDULE_DAYS, _update_ffmpeg, _update_ytdlp,
+    _deno_display_text, _ffmpeg_display_text, _log_update_error, _SCHEDULE_DAYS, _update_deno, _update_ffmpeg, _update_ytdlp,
     _ytdlp_version_text, UPDATE_SCHEDULES)
 from src.ui.components.combo import AnimatedComboBox
 from src.ui.components.controls import SettingsRow
 from src.ui.styles import COMBO_QSS, TEXT_MAIN, TEXT_MUTED
+
+
+_UPDATERS = {"yt-dlp": _update_ytdlp, "ffmpeg": _update_ffmpeg, "deno": _update_deno}
 
 
 class UpdatesMixin:
@@ -18,7 +21,7 @@ class UpdatesMixin:
 
     # ---- page 2: update ----
     def _build_settings_update_page(self):
-        self._upd_labels = {"yt-dlp": [], "ffmpeg": []}
+        self._upd_labels = {"yt-dlp": [], "ffmpeg": [], "deno": []}
         self._upd_buttons = {}
         self._upd_disk = {}
         self._upd_loaded = False
@@ -29,7 +32,7 @@ class UpdatesMixin:
             return row
 
         rows = []
-        for n, name in enumerate(("yt-dlp", "ffmpeg")):
+        for n, name in enumerate(("yt-dlp", "ffmpeg", "deno")):
             btn = self._settings_button("Update", primary=True)
             btn.clicked.connect(lambda checked=False, nm=name: self._on_update_button(nm))
             disk = self._settings_button("Load from disk...")
@@ -43,7 +46,7 @@ class UpdatesMixin:
             _ss(holder, "background: transparent;")
             self._upd_buttons[name] = btn
             self._upd_disk[name] = disk
-            rows.append(make_row(name, ("top", "middle")[n], holder))
+            rows.append(make_row(name, ("top", "middle", "middle")[n], holder))
         # Dynamic itself: its version and an Update button (no schedule for this one)
         self._upd_app_btn = self._settings_button("Update", primary=True)
         self._upd_app_btn.clicked.connect(self._on_app_update_button)
@@ -99,14 +102,14 @@ class UpdatesMixin:
         """Runs every time the page opens, so a binary that was moved/installed meanwhile is reflected.
         Versions come from background threads, so opening the page never blocks."""
         self._refresh_update_rows()
-        for name in ("yt-dlp", "ffmpeg"):
+        for name in ("yt-dlp", "ffmpeg", "deno"):
             if self._binary_installed(name):
                 self._fetch_version_async(name)
         self._refresh_app_update_row()
 
     def _fetch_version_async(self, name):
         def work():
-            text = _ytdlp_version_text() if name == "yt-dlp" else _ffmpeg_display_text()
+            text = _ytdlp_version_text() if name == "yt-dlp" else (_deno_display_text() if name == "deno" else _ffmpeg_display_text())
             self.signals.binary_version.emit(name, text)
         threading.Thread(target=work, daemon=True).start()
 
@@ -121,9 +124,9 @@ class UpdatesMixin:
         """Returns True if an update was started."""
         if name in self._updating:
             return False
-        if name == "ffmpeg" and self._has_active_downloads():
+        if name in ("ffmpeg", "deno") and self._has_active_downloads():
             if not auto:
-                self.toast_mgr.show_toast("ffmpeg is in use by a download")
+                self.toast_mgr.show_toast("%s is in use by a download" % name)
             return False
         self._updating.add(name)
         btn = getattr(self, "_upd_buttons", {}).get(name)
@@ -133,7 +136,7 @@ class UpdatesMixin:
 
         def work():
             try:
-                status, _ = (_update_ytdlp if name == "yt-dlp" else _update_ffmpeg)()
+                status, _ = _UPDATERS[name]()
                 self.signals.update_done.emit(name, True, status)
             except Exception as e:
                 _log_update_error(name, e)
@@ -185,3 +188,5 @@ class UpdatesMixin:
                 due = now - float(last[name]) >= days * 86400
             if due:
                 self._start_binary_update(name, auto=True)
+                if name == "yt-dlp" and self._binary_installed("deno"):          # deno is yt-dlp's helper: it follows the same schedule
+                    self._start_binary_update("deno", auto=True)
