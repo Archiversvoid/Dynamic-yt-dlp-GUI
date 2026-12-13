@@ -11,6 +11,8 @@ from src.ui.components.toast import ToastManager
 from src.ui.mixins.about import AboutMixin
 from src.ui.mixins.downloads import DownloadsMixin
 from src.ui.mixins.home import HomeMixin
+from src.ui.mixins.login import LoginMixin
+from src.ui.mixins.cookies import CookiesMixin
 from src.ui.mixins.settings import SettingsMixin
 from src.ui.mixins.updates import UpdatesMixin
 from src.ui.mixins.window import WindowMixin
@@ -27,7 +29,7 @@ if sys.platform == "win32":                      # taskbar grouping (Windows onl
         pass
 
 
-class DynamicPC(WindowMixin, HomeMixin, DownloadsMixin, SettingsMixin, UpdatesMixin, AboutMixin, QMainWindow):
+class DynamicPC(WindowMixin, HomeMixin, DownloadsMixin, SettingsMixin, UpdatesMixin, LoginMixin, CookiesMixin, AboutMixin, QMainWindow):
     """The application window. Behaviour lives in the mixins (src/ui/mixins);
     this class only wires them together. Mixins come BEFORE QMainWindow so their
     event overrides (showEvent, closeEvent, ...) win."""
@@ -53,6 +55,9 @@ class DynamicPC(WindowMixin, HomeMixin, DownloadsMixin, SettingsMixin, UpdatesMi
         self.signals.home_phase.connect(self._on_home_phase)
         self.signals.binary_version.connect(self._on_binary_version)
         self.signals.update_done.connect(self._on_update_done)
+        self.signals.home_login.connect(self._on_home_login)
+        self.signals.login_required.connect(self._on_download_login)
+        self.signals.notice.connect(self._on_home_notice)
         font_path = str(repo_root / "assets" / "Roboto-Regular.ttf")
         if os.path.exists(font_path): QFontDatabase.addApplicationFont(font_path)
         app_font = _crisp_font("Roboto", 10)
@@ -97,6 +102,8 @@ def main():
     if uses_qt_backend() and not claim_or_wake_qt(restart="--restart" in sys.argv):
         return                                    # macOS/Linux: another copy was found and asked to show itself
     configure_app(app)
+    from src.core.binaries import prepend_bin_to_path
+    prepend_bin_to_path()                         # yt-dlp finds deno in bin/
     window = DynamicPC()
     window.show()
     sys.exit(app.exec())

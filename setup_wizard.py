@@ -20,7 +20,7 @@ from PySide6.QtWidgets import (QCheckBox, QDialog, QFrame, QHBoxLayout, QLabel, 
 from theme import qc as _qc, ss as _ss
 from src.core.app_info import APP_VERSION
 from src.core.binaries import get_binary_path, ytdlp_installed
-from src.core.updater import _update_ffmpeg, _update_ytdlp
+from src.core.updater import _update_deno, _update_ffmpeg, _update_ytdlp
 from src.paths import ICON_PATH, repo_root, settings_file
 from src.ui.components.controls import ModernScrollArea
 from src.ui.styles import BG_DARK, CARD_BG, CARD_INNER_BG, TEAL_ACCENT, TEXT_MAIN, TEXT_MUTED
@@ -30,7 +30,7 @@ FEATURES = (
     ("Precision clip trimming", "Cut exact segments from online videos without downloading hours of footage."),
     ("Open source and free", "Dynamic is a free open source software licensed under GPL-3.0."),
 )
-TOOLS = (("yt-dlp", "Finds and downloads the videos"), ("ffmpeg", "Merges, trims and converts them"))
+TOOLS = (("yt-dlp", "Finds and downloads the videos"), ("ffmpeg", "Merges, trims and converts them"), ("deno", "Solves YouTube's checks"))
 FALLBACK_TERMS = ("**Terms of Use**\n\nDynamic is provided as is, without warranty. You are responsible for following the terms "
                   "of service of every site you download from, and for the copyright of what you download.")
 
@@ -66,6 +66,8 @@ def _terms_text():
 
 
 def _installed(name):
+    if name == "deno":
+        return get_binary_path("deno") is not None
     return get_binary_path("ffmpeg") is not None if name == "ffmpeg" else ytdlp_installed()
 
 
@@ -236,7 +238,7 @@ class SetupWizard(QDialog):
     def _install_page(self):
         page, lay = self._page()
         lay.addWidget(_text("One last thing", 28, bold=True))
-        lay.addWidget(_text("Dynamic uses two small programs to download and convert videos.", 14, muted=True))
+        lay.addWidget(_text("Dynamic uses three small programs to download and convert videos.", 14, muted=True))
         lay.addWidget(_text("Download them now, or skip and add them later from the Home page.", 14, muted=True))
         lay.addSpacing(6)
         self.status = {}
@@ -313,7 +315,7 @@ class SetupWizard(QDialog):
             for name in todo:
                 self._sig.row.emit(name, "busy")
                 try:
-                    (_update_ytdlp if name == "yt-dlp" else _update_ffmpeg)()      # the same downloads Settings > Update uses
+                    {"yt-dlp": _update_ytdlp, "ffmpeg": _update_ffmpeg, "deno": _update_deno}[name]()      # the same downloads Settings > Update uses
                     self._sig.row.emit(name, "done")
                 except Exception:
                     ok = False

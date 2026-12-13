@@ -24,6 +24,10 @@ import sys
 import time
 import traceback
 
+if "--webview-login" in sys.argv:           # the sign-in window (src/core/webview_login.py): its own process, started before anything heavy is imported
+    from src.core.webview_login import run as _run_login_window
+    _run_login_window(sys.argv[sys.argv.index("--webview-login") + 1:])
+
 import theme
 
 _T0 = time.perf_counter()
@@ -198,6 +202,8 @@ def main():
     if uses_qt_backend() and not claim_or_wake_qt(restart="--restart" in sys.argv):
         return                                    # macOS/Linux: another copy was found and asked to show itself
     _init_theme()                                 # needs the QApplication: QStyleHints.colorScheme() reads the system theme
+    from src.core.binaries import prepend_bin_to_path
+    prepend_bin_to_path()                         # yt-dlp finds deno in bin/
     if sys.platform != "win32":
         app.setApplicationName("Dynamic")
         app.setDesktopFileName("dynamic")         # lets Wayland/GNOME match the window to dynamic.desktop (icon, taskbar)
