@@ -253,7 +253,8 @@ def accent_text():
 # ----------------------------------------------------------------- icons
 # Icons that are single-color glyphs. Colored art (check, "trash red") is left alone.
 _MONO = {"home", "scissors", "downloads", "settings", "collapse", "expand",
-         "arrow-right", "pause", "play", "trash", "retry", "info", "github", "reddit", "discord"}
+         "arrow-right", "pause", "play", "trash", "retry", "info", "github", "reddit", "discord", "cookies_set", "cookies"}
+_LIGHT_TINT = {"cookies_set"}       # light-gray glyphs: dark gray on the light theme
 _icon_base = {}     # name -> (QImage, avg_luminance, avg_saturation)
 _icon_cache = {}    # (name, mode) -> QPixmap
 
@@ -336,7 +337,9 @@ def icon_pixmap(name, icons_dir, cache_dir):
         base = _icon_base[name] = (img, lum, sat)
     img, lum, sat = base
     out = img
-    if name in _MONO and sat < 0.12:
+    if name in _LIGHT_TINT and _mode == "light" and sat < 0.12:
+        out = _tint(img, "#5F6368")
+    elif name in _MONO and sat < 0.12:
         surface = 1.0 if _mode == "light" else 0.09
         if abs(lum - surface) < 0.35:
             out = _tint(img, "#5F6368" if _mode == "light" else "#C4C7CC")
