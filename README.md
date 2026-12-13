@@ -57,7 +57,7 @@
 
 ### Windows installer (recommended)
 
-1. Open the [**latest release**](https://github.com/Archiversvoid/Dynamic-yt-dlp-GUI/releases/latest) and download `Dynamic-Setup-1.3.0.exe`.
+1. Open the [**latest release**](https://github.com/Archiversvoid/Dynamic-yt-dlp-GUI/releases/latest) and download `Dynamic-Setup-1.1.0.exe`.
 2. Run it. **Windows or your antivirus may warn you** because the app is not code-signed – see [Security and antivirus warnings](#security-and-antivirus-warnings) for what to do.
 3. Leave *Launch Dynamic* ticked on the last page. The setup guide opens, asks you to accept the terms, and offers to download **yt-dlp** and **ffmpeg** (you can skip this and do it later from the Home page or Settings).
 
@@ -284,17 +284,25 @@ The installer ends up in `Output\` and the in-app update package in `dist\`.
 ### Project structure
 
 ```text
-launcher.py        entry point: splash screen, then starts the app
-main.py            the main window
-setup_wizard.py    first-run setup guide
-theme.py           dark/light theme engine
-src/core/          downloading, yt-dlp/ffmpeg handling, updates
-src/ui/            interface: tabs, TrimLoad, components
-icons/  assets/    images
-build.py           builds the app, the update package and the installer
-Dynamic.spec       PyInstaller configuration
-Dynamic.iss        Inno Setup (installer) script
-.github/workflows/ automatic release builds
+app_updater.py — checks for and applies in-app updates
+appupdate.py — update helper/script for swapping updated files
+binaries.py — downloads and manages yt-dlp, ffmpeg, and deno
+build.bat — Windows batch shortcut for running the build
+changelog.md — release notes and version history
+make_zip.py — packages the in-app update zip archive
+paths.py — resolves app, bin, and user data directory paths
+platform_info.py — detects OS details (Windows, macOS, Linux)
+single_instance.py — prevents multiple instances from running at once
+styles.py — UI widget stylesheets and layout rules
+TERMS.md — terms of use shown in the first-run wizard
+universal_scraper.py — extracts stream metadata from links
+updater.py — updates yt-dlp, ffmpeg, and deno binaries
+wake_server.py — local loopback server for focusing the window and connection retries
+warmup.py — pre-loads heavy modules in the background after launch
+window.py — main application window UI and behavior
+scripts/ — helper and maintenance scripts
+src/ — app dependencies
+.github — workflow file to build Dynamic
 ```
 
 <details>
