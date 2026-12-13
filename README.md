@@ -57,7 +57,7 @@
 
 ### Windows installer (recommended)
 
-1. Open the [**latest release**](https://github.com/Archiversvoid/Dynamic-yt-dlp-GUI/releases/latest) and download `Dynamic-Setup-1.2.0.exe`.
+1. Open the [**latest release**](https://github.com/Archiversvoid/Dynamic-yt-dlp-GUI/releases/latest) and download `Dynamic-Setup-1.1.0.exe`.
 2. Run it. **Windows or your antivirus may warn you** because the app is not code-signed – see [Security and antivirus warnings](#security-and-antivirus-warnings) for what to do.
 3. Leave *Launch Dynamic* ticked on the last page. The setup guide opens, asks you to accept the terms, and offers to download **yt-dlp** and **ffmpeg** (you can skip this and do it later from the Home page or Settings).
 
@@ -69,7 +69,7 @@ By default Dynamic installs to `%LOCALAPPDATA%\Programs\Dynamic`; you can pick a
 
 Dynamic also runs natively on macOS (Apple Silicon and Intel) and on Linux (x86_64). These builds are **not code-signed or notarized**, so the system asks for confirmation the first time.
 
-- **macOS:** download `Dynamic-x.y.z-macos-arm64.dmg` (M1/M2/M3/M4) or `Dynamic-x.y.z-macos-x86_64.dmg` (Intel), drag **Dynamic** into *Applications*, then **right-click > Open** the first time (or run `xattr -dr com.apple.quarantine /Applications/Dynamic.app`). Dynamic finds ffmpeg from Homebrew (`brew install ffmpeg`) automatically, or downloads one for you.
+- **macOS:** download `Dynamic-x.y.z-macos-arm64.dmg` (M1/M2/M3/M4) or `Dynamic-x.y.z-macos-x86_64.dmg` (Intel), drag **Dynamic** into *Applications*, then **right-click ▸ Open** the first time (or run `xattr -dr com.apple.quarantine /Applications/Dynamic.app`). Dynamic finds ffmpeg from Homebrew (`brew install ffmpeg`) automatically, or downloads one for you.
 - **Linux:** download `Dynamic-x.y.z-x86_64.AppImage`, make it executable (`chmod +x Dynamic-*.AppImage`) and run it. AppImages need FUSE 2 - on Ubuntu 22.04 and newer run `sudo apt install libfuse2` (or start it with `--appimage-extract-and-run`). You may also need `sudo apt install libxcb-cursor0`. No FUSE at all? Use `Dynamic-x.y.z-linux-x86_64.tar.gz` instead: unpack it and run `Dynamic/Dynamic`. If your desktop has no system tray (stock GNOME), closing the window quits Dynamic.
 - **Updates:** on macOS and Linux Dynamic still tells you when a new version is out, but you download it from the release page (the in-place updater is Windows-only). yt-dlp and ffmpeg update from **Settings > Update** as usual.
 
@@ -188,6 +188,27 @@ This is also why **ffmpeg is required** for trimming, and why a download can suc
 If a site won't preview, you can still save the whole video from the **Home** page, which needs no preview.
 
 If a site behaves badly, please [open an issue](https://github.com/Archiversvoid/Dynamic-yt-dlp-GUI/issues) with the link (if it's public) and what you saw.
+
+## Sites that ask you to sign in
+
+Some sites (YouTube's "Sign in to confirm you're not a bot", Reddit, Instagram, age-restricted videos ...) only hand their media to a signed-in visitor. Dynamic deals with it in three steps:
+
+1. It tries without a login.
+2. If the site asks for one and a saved login for that site exists (see below), it retries by itself with it.
+3. Otherwise the **Login required** screen opens. Click **Open <site>**, sign in in the window that appears and close it. Dynamic saves your cookies and carries on with the link or download by itself.
+
+The sign-in window is your system's own web view (Edge WebView2 on Windows, WebKit on macOS, WebKitGTK on Linux, through pywebview) running as a separate process, so nothing heavy is added to Dynamic. Each site gets its own folder in the data folder (Windows `%APPDATA%\\Dynamic`, macOS `~/Library/Application Support/Dynamic`, Linux `~/.local/share/Dynamic`; next to the project when run from source): `cookies/reddit.com/cookies.txt` (a plain-text Netscape file) and, for some sites, `cookies/reddit.com/user_agent.txt`. Only that site's own cookies are kept, they are only ever sent to that site, and signing in to one site can't overwrite another's. Delete a site's folder to sign out of it. A `cookies.txt` exported from your browser works too: put it in `cookies/<site>/`. If a sign-in doesn't work, `logs/login_capture.log` (in the same data folder) says what the window did. For testing, `DYNAMIC_WEBVIEW_UA=native|firefox` picks the user agent (default: Firefox-style for Google/YouTube only, the engine's own elsewhere) and `DYNAMIC_WEBVIEW_PRIVATE=1` makes the window private. When run from source, Dynamic uses the same standalone yt-dlp program as the compiled app as soon as it is installed (Settings > Update manages that one); `DYNAMIC_USE_PIP_YTDLP=1` uses the pip package instead (for Reddit and similar sites that one needs `pip install "yt-dlp[default,curl-cffi]"`). If yt-dlp can't connect to a site ("Could not resolve host", "timed out") Dynamic retries once with its own connection (a small helper on 127.0.0.1 that only exists for that retry); if that fails too, check your DNS (1.1.1.1 or 8.8.8.8), VPN, proxy and firewall/antivirus - `logs/network.log` has the details. Signing in can't fix a connection problem.
+
+- **Windows** needs the Microsoft Edge WebView2 Runtime (part of Windows 11 and of Microsoft Edge).
+- **Linux** needs GTK and WebKitGTK from your system: `sudo apt install python3-gi gir1.2-webkit2-4.1` (Debian/Ubuntu), `sudo dnf install python3-gobject webkit2gtk4.1` (Fedora) or `sudo pacman -S python-gobject webkit2gtk-4.1` (Arch).
+
+## Settings > Cookies
+
+Every saved login is a card: the site's name, how many cookies, its address, **Export cookie** (saves it in Netscape format wherever you pick) and the bin (click twice to delete it - it is not used again). "expires in ~14d" is an estimate of when the login ends; it turns red from 5 days down and says "expired" below one day. **Import** takes a `cookies.txt` (Netscape format) exported from your browser: it is kept in its own `cookies_imported/` folder, marked "Added via import", and a `user_agent.txt` is written next to it. A site has one login at a time: importing one for a site that already has a login says "Cookie already exist", and a fresh sign-in replaces an imported one. While a link is processed, a toast tells you when cookies are in use or when deno is solving YouTube's JS puzzle.
+
+## deno (YouTube)
+
+YouTube makes yt-dlp run a little JavaScript. yt-dlp does that with deno, one small program that is started when needed and stops again - there is no server. Dynamic downloads it into the same `bin` folder as yt-dlp and ffmpeg (first-run setup, or Settings > Update), keeps it current, and tells yt-dlp where it is. A YouTube link is looked at once: what that found (including the solved puzzle) is kept for 25 minutes and the download reuses it, so it doesn't solve the puzzle again and sees exactly the qualities the list showed.
 
 ## Security and antivirus warnings
 
