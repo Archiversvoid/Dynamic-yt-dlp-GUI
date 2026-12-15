@@ -117,7 +117,6 @@ jobs:
           app_path = apps[0]
           subprocess.run(["xattr", "-dr", "com.apple.quarantine", app_path], check=False)
 
-          # Run the actual binary inside .app/Contents/MacOS/ so we can track if it exits/crashes
           macos_dir = os.path.join(app_path, "Contents", "MacOS")
           bins = [os.path.join(macos_dir, f) for f in os.listdir(macos_dir) if os.path.isfile(os.path.join(macos_dir, f))]
           proc = subprocess.Popen([bins[0]])
@@ -144,7 +143,7 @@ jobs:
           path: screenshots/*.png
           retention-days: 5
 
-    # ==========================================
+  # ==========================================
   # 3. LINUX
   # ==========================================
   linux:
@@ -158,10 +157,16 @@ jobs:
           python-version: "3.12"
           cache: "pip"
 
-      - name: Install Linux GUI and screenshot system packages
+      - name: Install Linux GUI, AppImage, and screenshot packages
         run: |
           sudo apt-get update
-          sudo apt-get install -y xvfb scrot libxcb-cursor0 libfuse2 libgl1 libegl1 libxkbcommon-x11-0 python3-gi gir1.2-webkit2-4.1
+          sudo apt-get install -y xvfb scrot file desktop-file-utils libxcb-cursor0 libxcb-keysyms1 libxcb-shape0 libxcb-icccm4 libxcb-image0 libxcb-render-util0 libva2 libva-drm2 libgl1 libegl1 libxkbcommon-x11-0 python3-gi gir1.2-webkit2-4.1
+          sudo apt-get install -y libfuse2t64 || sudo apt-get install -y libfuse2 || true
+          if ! command -v appimagetool &> /dev/null; then
+            curl -L -o /tmp/appimagetool https://github.com
+            chmod +x /tmp/appimagetool
+            sudo mv /tmp/appimagetool /usr/local/bin/appimagetool
+          fi
 
       - name: Install Python dependencies
         run: |
@@ -170,15 +175,7 @@ jobs:
           pip install pyinstaller
 
       - name: Build Linux binary
-        run: |
-          if [ -f "scripts/build_linux.sh" ]; then
-            bash scripts/build_linux.sh
-          elif [ -f "scripts/build_linux.py" ]; then
-            python scripts/build_linux.py
-          else
-            python build.py
-          fi
-          ls -la dist/ Output/ 2>/dev/null || true
+        run: python build.py
 
       - name: Launch inside virtual display and watch up to 2 minutes
         run: |
@@ -187,10 +184,9 @@ jobs:
 
           os.makedirs("screenshots", exist_ok=True)
 
-          # Search dist/ and Output/ for AppImage or compiled Dynamic executable
           candidates = (
-              glob.glob("dist/*.AppImage")
-              + glob.glob("Output/*.AppImage")
+              glob.glob("Output/*.AppImage")
+              + glob.glob("dist/*.AppImage")
               + glob.glob("dist/**/Dynamic", recursive=True)
           )
           bins = [p for p in candidates if os.path.isfile(p)]
@@ -225,4 +221,3 @@ jobs:
           name: screenshots-linux
           path: screenshots/*.png
           retention-days: 5
-
