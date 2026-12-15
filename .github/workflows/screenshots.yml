@@ -1,23 +1,35 @@
-name: Capture Launch Screenshot
+name: Capture Launch Screenshots (All OS)
 
 on:
   workflow_dispatch:
+    inputs:
+      os_choice:
+        description: "Which OS to test"
+        required: true
+        default: "all"
+        type: choice
+        options:
+          - all
+          - windows
+          - macos
+          - linux
 
 jobs:
-  screenshot:
+  # ==========================================
+  # 1. WINDOWS
+  # ==========================================
+  windows:
+    if: github.event.inputs.os_choice == 'all' || github.event.inputs.os_choice == 'windows'
     runs-on: windows-latest
-
     steps:
-      - name: Checkout repository
-        uses: actions/checkout@v4
+      - uses: actions/checkout@v4
 
-      - name: Set up Python 3.12
-        uses: actions/setup-python@v5
+      - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
           cache: "pip"
 
-      - name: Install build dependencies
+      - name: Install dependencies
         run: |
           python -m pip install --upgrade pip
           pip install -r requirements.txt
@@ -29,48 +41,175 @@ jobs:
       - name: Build installer
         run: python build.py
 
-      - name: Run Inno Setup silently
+      - name: Install silently
         shell: pwsh
         run: |
           $installer = Get-ChildItem -Path "Output\Dynamic-Setup-*.exe" | Select-Object -First 1
           Start-Process -FilePath $installer.FullName -ArgumentList "/VERYSILENT", "/SUPPRESSMSGBOXES", "/NORESTART" -Wait
 
-      - name: Launch app and watch up to 2 minutes
+      - name: Launch and watch up to 2 minutes
         shell: pwsh
         run: |
           $script = @'
-          import os
-          import subprocess
-          import time
+          import os, subprocess, time
           from PIL import ImageGrab
 
           os.makedirs("screenshots", exist_ok=True)
-          exe_path = os.path.join(os.environ["LOCALAPPDATA"], "Programs", "Dynamic", "Dynamic.exe")
-          proc = subprocess.Popen([exe_path])
+          exe = os.path.join(os.environ["LOCALAPPDATA"], "Programs", "Dynamic", "Dynamic.exe")
+          proc = subprocess.Popen([exe])
 
           elapsed = 0
           while elapsed < 120:
               time.sleep(5)
               elapsed += 5
               if proc.poll() is not None:
-                  ImageGrab.grab().save(f"screenshots/crashed-{elapsed}s.png")
+                  ImageGrab.grab().save(f"screenshots/win-crashed-{elapsed}s.png")
                   break
               if elapsed in (5, 15, 30, 60, 90, 120):
-                  ImageGrab.grab().save(f"screenshots/frame-{elapsed}s.png")
+                  ImageGrab.grab().save(f"screenshots/win-frame-{elapsed}s.png")
 
-          ImageGrab.grab().save(f"screenshots/final-{elapsed}s.png")
+          ImageGrab.grab().save(f"screenshots/win-final-{elapsed}s.png")
           proc.terminate()
           '@
           $script | python
 
-          if (Test-Path "$env:APPDATA\Dynamic\logs") {
-            Copy-Item "$env:APPDATA\Dynamic\logs\*" "screenshots\" -Recurse -ErrorAction SilentlyContinue
-          }
-
-      - name: Upload screenshots
+      - name: Upload Windows screenshots
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: windows-launch-screenshots
-          path: screenshots/*
+          name: screenshots-windows
+          path: screenshots/*.png
+          retention-days: 5
+
+  # ==========================================
+  # 2. MACOS
+  # ==========================================
+  macos:
+    if: github.event.inputs.os_choice == 'all' || github.event.inputs.os_choice == 'macos'
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: "pip"
+
+      - name: Install dependencies
+        run: |
+          python -m pip install --upgrade pip
+          pip install -r requirements.txt
+          pip install pyinstaller
+
+      - name: Build macOS app
+        run: python build.py
+
+      - name: Launch and watch up to 2 minutes
+        run: |
+          python - << 'EOF'
+          import glob, os, subprocess, time
+
+          os.makedirs("screenshots", exist_ok=True)
+          apps = glob.glob("dist/*.app")
+          if not apps:
+              raise FileNotFoundError("No .app bundle found in dist/")
+
+          app_path = apps[0]
+          subprocess.run(["xattr", "-dr", "com.apple.quarantine", app_path], check=False)
+
+          # Run the actual binary inside .app/Contents/MacOS/ so we can track if it exits/crashes
+          macos_dir = os.path.join(app_path, "Contents", "MacOS")
+          bins = [os.path.join(macos_dir, f) for f in os.listdir(macos_dir) if os.path.isfile(os.path.join(macos_dir, f))]
+          proc = subprocess.Popen([bins[0]])
+
+          elapsed = 0
+          while elapsed < 120:
+              time.sleep(5)
+              elapsed += 5
+              if proc.poll() is not None:
+                  subprocess.run(["screencapture", "-x", f"screenshots/mac-crashed-{elapsed}s.png"])
+                  break
+              if elapsed in (5, 15, 30, 60, 90, 120):
+                  subprocess.run(["screencapture", "-x", f"screenshots/mac-frame-{elapsed}s.png"])
+
+          subprocess.run(["screencapture", "-x", f"screenshots/mac-final-{elapsed}s.png"])
+          proc.terminate()
+          EOF
+
+      - name: Upload macOS screenshots
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: screenshots-macos
+          path: screenshots/*.png
+          retention-days: 5
+
+  # ==========================================
+  # 3. LINUX
+  # ==========================================
+  linux:
+    if: github.event.inputs.os_choice == 'all' || github.event.inputs.os_choice == 'linux'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: "pip"
+
+      - name: Install Linux GUI and screenshot system packages
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y xvfb scrot libxcb-cursor0 libfuse2 python3-gi gir1.2-webkit2-4.1
+
+      - name: Install Python dependencies
+        run: |
+          python -m pip install --upgrade pip
+          pip install -r requirements.txt
+          pip install pyinstaller
+
+      - name: Build Linux binary
+        run: python build.py
+
+      - name: Launch inside virtual display and watch up to 2 minutes
+        run: |
+          xvfb-run -a --server-args="-screen 0 1280x800x24" python - << 'EOF'
+          import glob, os, subprocess, time
+
+          os.makedirs("screenshots", exist_ok=True)
+
+          # Find AppImage or unpacked binary in dist/
+          appimages = glob.glob("dist/*.AppImage")
+          if appimages:
+              os.chmod(appimages[0], 0o755)
+              cmd = [appimages[0], "--appimage-extract-and-run"]
+          elif os.path.exists("dist/Dynamic/Dynamic"):
+              os.chmod("dist/Dynamic/Dynamic", 0o755)
+              cmd = ["dist/Dynamic/Dynamic"]
+          else:
+              raise FileNotFoundError("No Linux binary found in dist/")
+
+          proc = subprocess.Popen(cmd)
+
+          elapsed = 0
+          while elapsed < 120:
+              time.sleep(5)
+              elapsed += 5
+              if proc.poll() is not None:
+                  subprocess.run(["scrot", f"screenshots/linux-crashed-{elapsed}s.png"])
+                  break
+              if elapsed in (5, 15, 30, 60, 90, 120):
+                  subprocess.run(["scrot", f"screenshots/linux-frame-{elapsed}s.png"])
+
+          subprocess.run(["scrot", f"screenshots/linux-final-{elapsed}s.png"])
+          proc.terminate()
+          EOF
+
+      - name: Upload Linux screenshots
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: screenshots-linux
+          path: screenshots/*.png
           retention-days: 5
