@@ -1,7 +1,7 @@
-name: Capture Cross-Platform Screenshots
+name: Capture Launch Screenshot
 
 on:
-  workflow_dispatch: # Run manually from the Actions tab to save minutes/data
+  workflow_dispatch:
 
 jobs:
   screenshot:
@@ -29,36 +29,48 @@ jobs:
       - name: Build installer
         run: python build.py
 
-      - name: Run Inno Setup silently (skips post-install launch)
+      - name: Run Inno Setup silently
+        shell: pwsh
         run: |
           $installer = Get-ChildItem -Path "Output\Dynamic-Setup-*.exe" | Select-Object -First 1
           Start-Process -FilePath $installer.FullName -ArgumentList "/VERYSILENT", "/SUPPRESSMSGBOXES", "/NORESTART" -Wait
 
-      - name: Launch app and take screenshots
+      - name: Launch app and watch up to 2 minutes
         shell: pwsh
         run: |
-          New-Item -ItemType Directory -Force -Path "screenshots" | Out-Null
-          $exePath = "$env:LOCALAPPDATA\Programs\Dynamic\Dynamic.exe"
+          $script = @'
+          import os
+          import subprocess
+          import time
+          from PIL import ImageGrab
 
-          # Launch the installed app (triggers the first-run setup wizard)
-          $proc = Start-Process -FilePath $exePath -PassThru
+          os.makedirs("screenshots", exist_ok=True)
+          exe_path = os.path.join(os.environ["LOCALAPPDATA"], "Programs", "Dynamic", "Dynamic.exe")
+          proc = subprocess.Popen([exe_path])
 
-          # Wait for the post-install setup wizard window to render
-          Start-Sleep -Seconds 6
+          elapsed = 0
+          while elapsed < 120:
+              time.sleep(5)
+              elapsed += 5
+              if proc.poll() is not None:
+                  ImageGrab.grab().save(f"screenshots/crashed-{elapsed}s.png")
+                  break
+              if elapsed in (5, 15, 30, 60, 90, 120):
+                  ImageGrab.grab().save(f"screenshots/frame-{elapsed}s.png")
 
-          python -c "from PIL import ImageGrab; ImageGrab.grab().save('screenshots/01-post-install-wizard.png')"
+          ImageGrab.grab().save(f"screenshots/final-{elapsed}s.png")
+          proc.terminate()
+          '@
+          $script | python
 
-          # Optional: uncomment to capture a second frame after 10s
-          # Start-Sleep -Seconds 10
-          # python -c "from PIL import ImageGrab; ImageGrab.grab().save('screenshots/02-later.png')"
-
-          # Clean up process
-          Stop-Process -Id $proc.Id -Force -ErrorAction SilentlyContinue
+          if (Test-Path "$env:APPDATA\Dynamic\logs") {
+            Copy-Item "$env:APPDATA\Dynamic\logs\*" "screenshots\" -Recurse -ErrorAction SilentlyContinue
+          }
 
       - name: Upload screenshots
         if: always()
         uses: actions/upload-artifact@v4
         with:
           name: windows-launch-screenshots
-          path: screenshots/*.png
+          path: screenshots/*
           retention-days: 5
