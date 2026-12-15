@@ -1,6 +1,6 @@
 """App version and the links shown on Settings > About / Feedback."""
 
-APP_VERSION = "1.1.0"   # shown on Settings > About. Edit when you cut a release.
+APP_VERSION = "1.3.0"   # shown on Settings > About. Edit when you cut a release.
 
 FEEDBACK_BUG_URL = "https://Github.com/Archiversvoid/Dynamic-yt-dlp-GUI/issues"
 FEEDBACK_FEATURE_URL = "https://Github.com/Archiversvoid/Dynamic-yt-dlp-GUI/issues"
