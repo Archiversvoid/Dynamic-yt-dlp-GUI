@@ -74,6 +74,13 @@ def _signal_running_instance():
         return False
 
 
+def claim_or_wake(*args, **kwargs):
+    """The Windows named-mutex check. Anywhere else it is a no-op that says "carry on" (macOS/Linux use claim_or_wake_qt)."""
+    if sys.platform != "win32" and kwargs.get("create_mutex") is None:
+        return True
+    return _claim_or_wake_windows(*args, **kwargs)
+
+
 def wait_for_wake():
     """Blocks until another launch signals this copy. False = can't wait (no event), so the caller stops."""
     if _EVENT is None:
@@ -84,7 +91,7 @@ def wait_for_wake():
         return False
 
 
-def claim_or_wake(timeout=10.0, create_mutex=None, signal=None, sleep=time.sleep, clock=time.monotonic, restart=False):
+def _claim_or_wake_windows(timeout=10.0, create_mutex=None, signal=None, sleep=time.sleep, clock=time.monotonic, restart=False):
     """True  -> this process is the main copy: carry on starting.
     False -> a copy was already running and has been asked to show itself: exit now.
 
@@ -111,3 +118,61 @@ def claim_or_wake(timeout=10.0, create_mutex=None, signal=None, sleep=time.sleep
         if clock() >= deadline:
             return True
         sleep(0.2)
+
+
+# ---------------------------------------------------------------- QLocalServer route (macOS / Linux; optional on Windows)
+# Windows keeps the named mutex + event above: that is what fixed the wake-up in the compiled .exe. Set this to True to try
+# the QLocalServer route on Windows too (then launcher.py checks after the QApplication exists, like on the other systems).
+PREFER_QLOCALSERVER = sys.platform != "win32"
+
+
+def uses_qt_backend():
+    return PREFER_QLOCALSERVER
+
+
+def _server_name():
+    import getpass
+    import re
+    try:
+        user = getpass.getuser()
+    except Exception:
+        user = "user"
+    return "DynamicApp-" + re.sub(r"[^A-Za-z0-9_.-]", "_", user)
+
+
+def claim_or_wake_qt(restart=False, connect_ms=500, sleep=None, clock=None):
+    """Needs the QApplication. True: nobody else is running, carry on (the WakeServer is started by the main window).
+    False: another copy was found and asked to show itself - this one should exit. With restart=True (a fresh copy
+    started by an update) it waits for the old copy to go away instead of waking it."""
+    import time
+    from PySide6.QtNetwork import QLocalSocket
+    sleep = sleep or time.sleep
+    clock = clock or time.monotonic
+    name = _server_name()
+
+    def connect():
+        sock = QLocalSocket()
+        sock.connectToServer(name)
+        if sock.waitForConnected(connect_ms):
+            return sock
+        sock.abort()
+        return None
+
+    sock = connect()
+    if sock is None:                       # nobody there (a stale socket file is cleared when the WakeServer listens)
+        return True
+    if restart:
+        sock.abort()
+        deadline = clock() + 20.0
+        while clock() < deadline:
+            sleep(0.25)
+            other = connect()
+            if other is None:
+                return True
+            other.abort()
+        return True
+    sock.write(b"show\n")
+    sock.flush()
+    sock.waitForBytesWritten(500)
+    sock.disconnectFromServer()
+    return False
