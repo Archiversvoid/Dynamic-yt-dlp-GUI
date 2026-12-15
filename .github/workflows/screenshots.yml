@@ -144,7 +144,7 @@ jobs:
           path: screenshots/*.png
           retention-days: 5
 
-  # ==========================================
+    # ==========================================
   # 3. LINUX
   # ==========================================
   linux:
@@ -161,7 +161,7 @@ jobs:
       - name: Install Linux GUI and screenshot system packages
         run: |
           sudo apt-get update
-          sudo apt-get install -y xvfb scrot libxcb-cursor0 libfuse2 python3-gi gir1.2-webkit2-4.1
+          sudo apt-get install -y xvfb scrot libxcb-cursor0 libfuse2 libgl1 libegl1 libxkbcommon-x11-0 python3-gi gir1.2-webkit2-4.1
 
       - name: Install Python dependencies
         run: |
@@ -170,7 +170,15 @@ jobs:
           pip install pyinstaller
 
       - name: Build Linux binary
-        run: python build.py
+        run: |
+          if [ -f "scripts/build_linux.sh" ]; then
+            bash scripts/build_linux.sh
+          elif [ -f "scripts/build_linux.py" ]; then
+            python scripts/build_linux.py
+          else
+            python build.py
+          fi
+          ls -la dist/ Output/ 2>/dev/null || true
 
       - name: Launch inside virtual display and watch up to 2 minutes
         run: |
@@ -179,16 +187,20 @@ jobs:
 
           os.makedirs("screenshots", exist_ok=True)
 
-          # Find AppImage or unpacked binary in dist/
-          appimages = glob.glob("dist/*.AppImage")
-          if appimages:
-              os.chmod(appimages[0], 0o755)
-              cmd = [appimages[0], "--appimage-extract-and-run"]
-          elif os.path.exists("dist/Dynamic/Dynamic"):
-              os.chmod("dist/Dynamic/Dynamic", 0o755)
-              cmd = ["dist/Dynamic/Dynamic"]
-          else:
-              raise FileNotFoundError("No Linux binary found in dist/")
+          # Search dist/ and Output/ for AppImage or compiled Dynamic executable
+          candidates = (
+              glob.glob("dist/*.AppImage")
+              + glob.glob("Output/*.AppImage")
+              + glob.glob("dist/**/Dynamic", recursive=True)
+          )
+          bins = [p for p in candidates if os.path.isfile(p)]
+
+          if not bins:
+              raise FileNotFoundError(f"Could not find Linux binary. dist={os.listdir('dist') if os.path.exists('dist') else 'missing'}")
+
+          target = bins[0]
+          os.chmod(target, 0o755)
+          cmd = [target, "--appimage-extract-and-run"] if target.endswith(".AppImage") else [target]
 
           proc = subprocess.Popen(cmd)
 
@@ -213,3 +225,4 @@ jobs:
           name: screenshots-linux
           path: screenshots/*.png
           retention-days: 5
+
