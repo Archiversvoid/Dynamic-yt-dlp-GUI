@@ -9,7 +9,7 @@ set ISCC="%ProgramFiles(x86)%\Inno Setup 6\ISCC.exe"
 if not exist %ISCC% set ISCC="%LOCALAPPDATA%\Programs\Inno Setup 6\ISCC.exe"
 %ISCC% Dynamic.iss || goto :err
 echo.
-echo Done:  Output\Dynamic-Setup-1.1.0.exe
+echo Done:  Output\Dynamic-Setup-1.3.0.exe
 exit /b 0
 :err
 echo.
