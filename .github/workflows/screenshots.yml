@@ -162,9 +162,11 @@ jobs:
           sudo apt-get update
           sudo apt-get install -y xvfb scrot file desktop-file-utils libxcb-cursor0 libxcb-keysyms1 libxcb-shape0 libxcb-icccm4 libxcb-image0 libxcb-render-util0 libva2 libva-drm2 libgl1 libegl1 libxkbcommon-x11-0 python3-gi gir1.2-webkit2-4.1
           sudo apt-get install -y libfuse2t64 || sudo apt-get install -y libfuse2 || true
-          curl -fSL -o /tmp/appimagetool https://github.com
+          wget -O /tmp/appimagetool "https://github.com"
+          file /tmp/appimagetool | grep -q "ELF"
           chmod +x /tmp/appimagetool
           sudo mv /tmp/appimagetool /usr/local/bin/appimagetool
+
 
       - name: Install Python dependencies
         run: |
