@@ -4,7 +4,7 @@
 ; "Debugger version ... does not match Setup version ..." - the compiled installer itself is fine.
 ;
 ; Build order:  1) py -m PyInstaller Dynamic.spec --noconfirm --clean     -> dist\Dynamic\
-;               2) compile this script (ISCC.exe Dynamic.iss)             -> Output\Dynamic-Setup-1.1.0.exe
+;               2) compile this script (ISCC.exe Dynamic.iss)             -> Output\Dynamic-Setup-1.3.0.exe
 ; build.bat does both.
 ;
 ; Where things go:
@@ -16,7 +16,7 @@
 
 #define MyAppName "Dynamic"
 #ifndef MyAppVersion
-  #define MyAppVersion "1.1.0"          ; build.py passes the real one (from src\core\app_info.py) with /DMyAppVersion=
+  #define MyAppVersion "1.3.0"          ; build.py passes the real one (from src\core\app_info.py) with /DMyAppVersion=
 #endif
 #define MyAppPublisher "Archivers_void"
 #define MyAppURL "https://Github.com/Archiversvoid/Dynamic-yt-dlp-GUI"
