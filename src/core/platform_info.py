@@ -56,8 +56,16 @@ def ffmpeg_sources(os_key=None, arch=None):
         return [(BTBN + "ffmpeg-master-latest-linux64-gpl.tar.xz", "tar")]
     if os_key == "linux" and arch == "arm64":
         return [(BTBN + "ffmpeg-master-latest-linuxarm64-gpl.tar.xz", "tar")]
-    if os_key == "mac":                            # evermeet.cx builds are x86_64: Apple Silicon runs them through Rosetta 2
-        return [("https://evermeet.cx/ffmpeg/getrelease/zip", "zip"), ("https://evermeet.cx/ffmpeg/getrelease/ffprobe/zip", "zip")]
+    if os_key == "mac" and arch == "arm64":
+        return [
+            ("https://martin-riedl.de", "zip"),
+            ("https://martin-riedl.de", "zip"),
+        ]
+    if os_key == "mac" and arch == "x86_64":
+        return [
+            ("https://martin-riedl.de", "zip"),
+            ("https://martin-riedl.de", "zip"),
+        ]
     return []
 
 
