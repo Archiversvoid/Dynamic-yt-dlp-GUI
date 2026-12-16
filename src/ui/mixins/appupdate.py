@@ -151,6 +151,12 @@ class AppUpdateMixin:
         if not info:
             return
         ok, reason = app_updater.can_apply()
+        if not ok and reason == app_updater.UNSUPPORTED_PLATFORM:        # macOS / Linux: the new version comes from the release page
+            QDesktopServices.openUrl(QUrl(info.get("page") or app_updater.RELEASES_URL))
+            self._app_update_state = "available"
+            self._set_app_button("Update", True)
+            self._app_toast("Opening the release page")
+            return
         if not info.get("asset") or not ok:                # nothing to install in place: say why instead of guessing
             self._app_update_state = "available"
             self._set_app_button("Update", True)

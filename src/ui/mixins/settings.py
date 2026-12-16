@@ -19,7 +19,7 @@ class SettingsMixin:
     # ------------------------------------------------------------------
     # Settings tab. Built on first visit (see _show_tab).
     # Pages in self.settings_stack: 0 list | 1 downloads | 2 update |
-    # 3 feedback | 4 about | 5 text viewer (terms / change log)
+    # 3 feedback | 4 about | 5 text viewer (terms / change log) | 6 cookies
     # ------------------------------------------------------------------
     def _build_settings_tab(self):
         self._settings_built = True
@@ -33,11 +33,13 @@ class SettingsMixin:
         self._settings_arrow = self._icons.get("arrow-right", QIcon()).pixmap(20, 20)
         for page in (self._build_settings_main_page(), self._build_settings_downloads_page(),
                      self._build_settings_update_page(), self._build_settings_feedback_page(),
-                     self._build_settings_about_page(), self._build_settings_text_page()):
+                     self._build_settings_about_page(), self._build_settings_text_page(),
+                     self._build_settings_cookies_page()):
             self.settings_stack.addWidget(page)
 
     def _open_settings_page(self, idx):
         if idx == 2: self._refresh_update_info()
+        if idx == 6: self._refresh_cookies_page()
         self.settings_stack.setCurrentIndex(idx)
 
     def _settings_card(self):
@@ -107,7 +109,8 @@ class SettingsMixin:
         arrow = self._settings_arrow
         spec = [("Interface", "Theme", "top", None, theme, None),
                 ("Downloads", "Change where downloads and trims appear", "middle", arrow, None, 1),
-                ("Update", "yt-dlp  ·  ffmpeg  ·  App", "middle", arrow, None, 2),
+                ("Update", "yt-dlp  ·  ffmpeg  ·  deno  ·  App", "middle", arrow, None, 2),
+                ("Cookies", "Saved cookies appear here.", "middle", arrow, None, 6),
                 ("Feedback", "Report a bug  ·  Suggest a feature", "middle", arrow, None, 3),
                 ("About", "Terms and conditions  ·  Change log", "bottom", arrow, None, 4)]
         rows = []

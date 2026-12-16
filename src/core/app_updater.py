@@ -24,6 +24,7 @@ from pathlib import Path
 from urllib.error import HTTPError
 
 from src.core.app_info import APP_VERSION
+from src.core.platform_info import IS_WIN
 from src.paths import FROZEN, app_dir, data_dir
 
 REPO = "Archiversvoid/Dynamic-yt-dlp-GUI"
@@ -33,6 +34,7 @@ PACKAGE_RE = re.compile(r"^Dynamic-.*update.*\.zip$", re.I)
 OLD_SUFFIX = ".dynold"
 PROTECTED_TOP = ("bin", "_update")           # never replaced, never removed
 NOT_INSTALLED = "not an installed copy"
+UNSUPPORTED_PLATFORM = "updates are installed by downloading the new version"      # macOS / Linux
 PROTECTED_FOLDER = "the install folder is protected"
 
 
@@ -42,7 +44,7 @@ def _ua():
 
 # ---------------------------------------------------------------- looking for a release
 def parse_version(text):
-    m = re.match(r"\s*v?(\d+(?:\.\d+)*)", text or "")
+    m = re.match(r"\s*v?(\d+(?:\.\d+)*)", text or "", re.I)
     return tuple(int(x) for x in m.group(1).split(".")) if m else ()
 
 
@@ -103,6 +105,8 @@ def can_apply(app_root=None):
     """(True, "") if this is an installed copy whose folder we can write to; else (False, reason)."""
     if not FROZEN:
         return False, NOT_INSTALLED
+    if not IS_WIN:                       # a signed .app / read-only AppImage must not be patched in place
+        return False, UNSUPPORTED_PLATFORM
     root = Path(app_root or app_dir)
     try:
         probe = root / ".write_test"
@@ -386,6 +390,8 @@ def apply_update(package, app_root=None, progress=None, version_hint=""):
 
 def cleanup_old_files(app_root=None):
     """Delete the *.dynold leftovers of earlier updates (run in the background shortly after start)."""
+    if not IS_WIN and app_root is None:
+        return                                   # in-place updates (and so *.dynold leftovers) only exist on Windows
     root = Path(app_root or app_dir)
     try:
         for p in root.rglob("*" + OLD_SUFFIX + "*"):

@@ -1,5 +1,6 @@
 """Colors, shared stylesheets, fonts and app-wide Qt style helpers."""
 import theme
+import sys
 from PySide6.QtCore import QEvent, QObject
 from PySide6.QtGui import QColor, QFont, QFontDatabase
 from PySide6.QtWidgets import QLineEdit, QProxyStyle, QScrollBar, QStyle
@@ -47,8 +48,13 @@ def _fallback_families():
     missing family would trigger a slow lookup of its own."""
     global _FALLBACKS
     if _FALLBACKS is None:
-        wanted = ("Segoe UI", "Segoe UI Emoji", "Segoe UI Symbol", "Microsoft YaHei UI", "Yu Gothic UI",
-                  "Malgun Gothic", "Microsoft JhengHei UI", "Nirmala UI", "Leelawadee UI", "Arial")
+        if sys.platform == "win32":
+            wanted = ("Segoe UI", "Segoe UI Emoji", "Segoe UI Symbol", "Microsoft YaHei UI", "Yu Gothic UI",
+                              "Malgun Gothic", "Microsoft JhengHei UI", "Nirmala UI", "Leelawadee UI", "Arial")
+        elif sys.platform == "darwin":
+            wanted = ("Helvetica Neue", "Apple Color Emoji", "PingFang SC", "Hiragino Sans", "Apple SD Gothic Neo", "Arial Unicode MS", "Arial")
+        else:
+            wanted = ("Noto Sans", "Noto Color Emoji", "Noto Sans CJK SC", "Noto Sans CJK JP", "Noto Sans CJK KR", "Noto Sans Symbols", "DejaVu Sans", "Liberation Sans", "Arial")
         _FALLBACKS = [f for f in wanted if QFontDatabase.hasFamily(f)]
     return _FALLBACKS
 
@@ -56,6 +62,16 @@ def _fallback_families():
 def install_font_safety():
     """Call once at startup. If anything ever asks for a legacy raster font by name, hand Qt a real
     font instead of letting it try (and fail) to build a DirectWrite face for it."""
+    if sys.platform != "win32":
+        # The app's styles ask for "Segoe UI": point those names at the system's own fonts instead
+        base = QFontDatabase.systemFont(QFontDatabase.SystemFont.GeneralFont).family()
+        for ms in ("Segoe UI", "Segoe UI Variable"):
+            QFont.insertSubstitution(ms, base)
+        emoji = next((f for f in ("Apple Color Emoji", "Noto Color Emoji") if QFontDatabase.hasFamily(f)), None)
+        if emoji:
+            QFont.insertSubstitution("Segoe UI Emoji", emoji)
+            QFont.insertSubstitution("Segoe UI Symbol", emoji)
+        return
     for legacy, modern in (("Fixedsys", "Consolas"), ("Terminal", "Consolas"), ("System", "Segoe UI"),
                            ("Modern", "Segoe UI"), ("MS Sans Serif", "Segoe UI"), ("Small Fonts", "Segoe UI")):
         if QFontDatabase.hasFamily(modern):

@@ -4,7 +4,8 @@ from pathlib import Path
 from PySide6.QtGui import QIcon
 from PySide6.QtWidgets import QFileDialog
 from src.core.binaries import get_binary_path, register_validated, validate_binary, ytdlp_installed
-from src.core.updater import _log_update_error, _update_ffmpeg, _update_ytdlp
+from src.core.platform_info import IS_WIN
+from src.core.updater import _log_update_error, _update_deno, _update_ffmpeg, _update_ytdlp
 from src.paths import bin_dir, logs_dir
 from src.ui.components.binary_toast import BinaryToastManager
 
@@ -32,10 +33,12 @@ class BinariesMixin:
         self._refresh_binary_toasts()
 
     def _binary_installed(self, name):
+        if name == "deno":
+            return get_binary_path("deno") is not None
         return get_binary_path("ffmpeg") is not None if name == "ffmpeg" else ytdlp_installed()
 
     def _missing_binaries(self):
-        return [n for n in ("ffmpeg", "yt-dlp") if not self._binary_installed(n)]
+        return [n for n in ("ffmpeg", "yt-dlp", "deno") if not self._binary_installed(n)]
 
     def _refresh_binary_toasts(self):
         if hasattr(self, "binary_toasts"):
@@ -56,7 +59,7 @@ class BinariesMixin:
 
         def work():
             try:
-                (_update_ffmpeg if name == "ffmpeg" else _update_ytdlp)()
+                {"ffmpeg": _update_ffmpeg, "deno": _update_deno}.get(name, _update_ytdlp)()
                 self._emit_binary(name, True, "")
             except Exception as e:
                 _log_update_error(name, e)
@@ -67,10 +70,12 @@ class BinariesMixin:
         if name == "update":
             self._app_update_secondary()
             return
-        if name == "ffmpeg":
-            title, filt = "Select ffmpeg.exe", "ffmpeg (ffmpeg.exe);;All files (*)"
+        if name == "deno":
+            title, filt = ("Select deno.exe", "deno (deno.exe);;All files (*)") if IS_WIN else ("Select deno", "deno (deno);;All files (*)")
+        elif name == "ffmpeg":
+            title, filt = ("Select ffmpeg.exe", "ffmpeg (ffmpeg.exe);;All files (*)") if IS_WIN else ("Select ffmpeg", "ffmpeg (ffmpeg);;All files (*)")
         else:
-            title, filt = "Select yt-dlp.exe", "yt-dlp (yt-dlp*.exe);;All files (*)"
+            title, filt = ("Select yt-dlp.exe", "yt-dlp (yt-dlp*.exe);;All files (*)") if IS_WIN else ("Select yt-dlp", "yt-dlp (yt-dlp*);;All files (*)")
         path, _ = QFileDialog.getOpenFileName(self, title, str(bin_dir), filt)
         if not path:
             return
