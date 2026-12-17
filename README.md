@@ -328,7 +328,6 @@ Bug reports, ideas and pull requests are welcome.
 - 💬 [Discord](https://discord.gg/D2x2MVmre)
 - 👽 [Reddit – u/Archivers_void](https://reddit.com/users/Archivers_void)
 - 🐛 [Bugs](https://github.com/Archiversvoid/Dynamic-yt-dlp-GUI/issues)
-- ✨ [Ideas](https://github.com/Archiversvoid/Dynamic-yt-dlp-GUI/discussions)
 
 ## Disclaimer
 
