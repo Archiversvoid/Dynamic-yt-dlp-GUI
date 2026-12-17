@@ -241,45 +241,39 @@ YouTube makes yt-dlp run a little JavaScript. yt-dlp does that with deno, one sm
 
 ## Build from source
 
-You only need this if you want to run or change the code. Normal users should use the [installer](#installation).
+Only required if you want to run or modify the code locally.
 
 ### Prerequisites
 
-- **Windows 10 or 11**
-- **[Python 3.12](https://www.python.org/downloads/)** (the version releases are built with)
-- **[Inno Setup 6.3+](https://jrsoftware.org/isinfo.php)** – only if you want to build the installer
+- **OS:** Windows 10/11 (64-bit), macOS (Apple Silicon/Intel), or Linux (x86_64)
+- **Python:** [3.12+](https://python.org)
+- **Linux dependencies:** `python3-gi`, `gir1.2-webkit2-4.1`, and `libxcb-cursor0`
+- **Windows installer packaging:** [Inno Setup 6.3+](https://jrsoftware.org)
 
-### Run it
+### Run from source
 
-Run this command to clone the repo *developers only*.
-
-```powershell
-# 1. Download a copy of the code and go into the folder
+```bash
 git clone https://github.com/Archiversvoid/Dynamic-yt-dlp-GUI.git
 cd Dynamic-yt-dlp-GUI
-
-# 2. Create an isolated Python environment and switch it on
-python -m venv .venv
-.venv\Scripts\activate
-
-# 3. Install what the app needs (yt-dlp is used directly when running from source)
-pip install -r requirements.txt
-pip install yt-dlp
-
-# 4. Start it
-python launcher.py
+python3 -m venv .venv
+source .venv/bin/activate   # Windows: .venv\Scripts\activate
+pip install -r requirements.txt yt-dlp
+python3 launcher.py
 ```
 
-ffmpeg: put `ffmpeg.exe` and `ffprobe.exe` in a folder named `bin` next to `launcher.py` (or have them on your `PATH`), or let the in-app notification download them.
 
-### Build the installer
 
-```powershell
-python build.py            # PyInstaller build + update package + installer
-python build.py --help     # (see the top of build.py for all options)
+Place `ffmpeg` and `ffprobe` inside a local `bin/` folder, add them to your system `PATH`, or download them via the in-app prompt.
+
+### Build packages & installers
+
+```bash
+# Windows (PyInstaller bundle + update zip + Inno Setup installer)
+python build.py
+
+# macOS (.app bundle / .dmg) & Linux (AppImage / .tar.gz)
+python3 build.py --no-installer
 ```
-
-The installer ends up in `Output\` and the in-app update package in `dist\`.
 
 ### Project structure
 
@@ -314,20 +308,20 @@ Bug reports, ideas and pull requests are welcome.
 
 - **Found a bug or want a feature?** [Open an issue](https://github.com/Archiversvoid/Dynamic-yt-dlp-GUI/issues). Please include your Windows version, the Dynamic version (Settings > Update), what you expected, and what happened. Logs are in `%APPDATA%\Dynamic\logs`.
 - **Want to change the code?**
-  1. **Fork** the repository (the *Fork* button, top right).
-  2. **Clone your fork** and make a branch:
+1. **Fork** the repository (the *Fork* button, top right).
+2. **Clone your fork** and make a branch:
      ```powershell
      git clone https://github.com/<your-username>/Dynamic-yt-dlp-GUI.git
      cd Dynamic-yt-dlp-GUI
      git checkout -b my-change
      ```
-  3. Make your change, then save and upload it:
+3. Make your change, then save and upload it:
      ```powershell
      git add .
      git commit -m "Describe what you changed"
      git push origin my-change
      ```
-  4. On GitHub, press **Compare & pull request**.
+4. On GitHub, press **Compare & pull request**.
 
 ## Community
 
