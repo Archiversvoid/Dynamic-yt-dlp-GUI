@@ -85,6 +85,8 @@ def _site_name(url):
         if "deezer.com" in host: return "Deezer"
         if "tidal.com" in host: return "Tidal"
         if "bandcamp.com" in host: return "Bandcamp"
+        if "archive.org" in host: return "Internet Archive"
+        if "tiktok.com" in host: return "TikTok"
         if "youtu.be" in host or "youtube.com" in host: return "YouTube"
         host = host.replace("www.","").replace("m.","").replace("music.","")
         return host.split(".")[0].title()
