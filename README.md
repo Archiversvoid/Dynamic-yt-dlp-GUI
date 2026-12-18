@@ -47,17 +47,17 @@
 - **Video or audio** – choose a resolution for video, or switch to audio and pick an MP3 bitrate. An estimated file size is shown before you download.
 - **Precision clip trimming (TrimLoad)** – watch a preview, pick the exact start and end, and download only that segment instead of the whole video.
 - **Downloads tab** – live progress, speed, ETA and thumbnails for every download. If something fails, you can see the reason why in the error log.
-- **Dark and light themes** – follows Windows by default, or choose one in Settings.
-- **Stays up to date** – one place (Settings > Update) keeps yt-dlp, ffmpeg and Dynamic itself current. Updates replace only the files that changed, and yt-dlp/ffmpeg can update on a schedule.
+- **Dark and light themes** – follows your systems theme by default, or choose one in Settings.
+- **Stays up to date** – one place (Settings > Update) keeps yt-dlp, ffmpeg, deno and Dynamic itself current. Updates replace only the files that changed, and yt-dlp/ffmpeg can update on a schedule.
 - **Lives in the tray** – closing the window keeps Dynamic running quietly in the system tray; opening it again just brings it back.
-- **First-run guide** – a short setup wizard walks you through the terms and downloads the two helper programs for you.
+- **First-run guide** – a short setup wizard walks you through the terms and downloads the three helper programs for you.
 - **No ads, accounts or analytics.**
 
 ## Installation
 
 ### Windows installer (recommended)
 
-1. Open the [**latest release**](https://github.com/Archiversvoid/Dynamic-yt-dlp-GUI/releases/latest) and download `Dynamic-Setup-1.1.0.exe`.
+1. Open the [**latest release**](https://github.com/Archiversvoid/Dynamic-yt-dlp-GUI/releases/latest) and download `Dynamic-Setup-x.y.z.exe`.
 2. Run it. **Windows or your antivirus may warn you** because the app is not code-signed – see [Security and antivirus warnings](#security-and-antivirus-warnings) for what to do.
 3. Leave *Launch Dynamic* ticked on the last page. The setup guide opens, asks you to accept the terms, and offers to download **yt-dlp** and **ffmpeg** (you can skip this and do it later from the Home page or Settings).
 
@@ -69,7 +69,7 @@ By default Dynamic installs to `%LOCALAPPDATA%\Programs\Dynamic`; you can pick a
 
 Dynamic also runs natively on macOS (Apple Silicon and Intel) and on Linux (x86_64). These builds are **not code-signed or notarized**, so the system asks for confirmation the first time.
 
-- **macOS:** download `Dynamic-x.y.z-macos-arm64.dmg` (M1/M2/M3/M4) or `Dynamic-x.y.z-macos-x86_64.dmg` (Intel), drag **Dynamic** into *Applications*, then **right-click ▸ Open** the first time (or run `xattr -dr com.apple.quarantine /Applications/Dynamic.app`). Dynamic finds ffmpeg from Homebrew (`brew install ffmpeg`) automatically, or downloads one for you.
+- **macOS:** download `Dynamic-x.y.z-macos-arm64.dmg` (M1/M2/M3/M4) or `Dynamic-x.y.z-macos-x86_64.dmg` (Intel), drag **Dynamic** into *Applications*, then **right-click > Open** the first time (or run `xattr -dr com.apple.quarantine /Applications/Dynamic.app`). Dynamic finds ffmpeg from Homebrew (`brew install ffmpeg`) automatically, or downloads one for you.
 - **Linux:** download `Dynamic-x.y.z-x86_64.AppImage`, make it executable (`chmod +x Dynamic-*.AppImage`) and run it. AppImages need FUSE 2 - on Ubuntu 22.04 and newer run `sudo apt install libfuse2` (or start it with `--appimage-extract-and-run`). You may also need `sudo apt install libxcb-cursor0`. No FUSE at all? Use `Dynamic-x.y.z-linux-x86_64.tar.gz` instead: unpack it and run `Dynamic/Dynamic`. If your desktop has no system tray (stock GNOME), closing the window quits Dynamic.
 - **Updates:** on macOS and Linux Dynamic still tells you when a new version is out, but you download it from the release page (the in-place updater is Windows-only). yt-dlp and ffmpeg update from **Settings > Update** as usual.
 
@@ -147,7 +147,7 @@ That is why the preview can sometimes be silent (only a video stream was playabl
 
 ### 3. The preview player
 
-The preview streams **straight from the website**, so nothing is saved to your disk while you watch. In the installed app it uses Qt's multimedia player with Windows' built-in media engine, which keeps Dynamic small; the trade-off is the codec limits described in the [TrimLoad notes](#trimload-notes).
+The preview streams **straight from the website**, so nothing is saved to your disk while you watch. In the installed app it uses Qt's multimedia player with your OS built-in media engine, which keeps Dynamic small; the trade-off is the codec limits described in the [TrimLoad notes](#trimload-notes).
 
 The two handles on the timeline and the **Start** / **End** boxes are kept in sync: drag a handle and the box updates, type a time and the handle moves. Some sites' stream links expire after a few hours, so if a video has been open for a long time and the preview stops, paste the link again.
 
@@ -180,7 +180,7 @@ This is also why **ffmpeg is required** for trimming, and why a download can suc
 
 - **Some sites don't allow streaming with audio.** The preview may play without sound even though the finished download has it.
 - **Some videos show "Preview not available".** The site may not offer a stream that can be played directly. Downloading usually still works – you just can't scrub through the preview first.
-- **Some formats can't be previewed.** The preview uses Windows' built-in media engine, so a few codecs (for example VP9/AV1) may not play even when downloading them works fine.
+- **Some formats can't be previewed.** The preview uses your OS built-in media engine, so a few codecs (for example VP9/AV1) may not play even when downloading them works fine.
 - **Live and scheduled streams are not supported** in TrimLoad.
 - **The estimated size is only an estimate.** The real file can differ a little.
 - Trimming needs **ffmpeg**.
@@ -208,7 +208,7 @@ Every saved login is a card: the site's name, how many cookies, its address, **E
 
 ## deno (YouTube)
 
-YouTube makes yt-dlp run a little JavaScript. yt-dlp does that with deno, one small program that is started when needed and stops again - there is no server. Dynamic downloads it into the same `bin` folder as yt-dlp and ffmpeg (first-run setup, or Settings > Update), keeps it current, and tells yt-dlp where it is. A YouTube link is looked at once: what that found (including the solved puzzle) is kept for 25 minutes and the download reuses it, so it doesn't solve the puzzle again and sees exactly the qualities the list showed.
+YouTube makes yt-dlp run a little JavaScript. yt-dlp does that with deno, one small program that is started when needed and stops again. Dynamic downloads it into the same `bin` folder as yt-dlp and ffmpeg (first-run setup, or Settings > Update), keeps it current, and tells yt-dlp where it is. A YouTube link is looked at once: what that found (including the solved puzzle) is kept for 25 minutes and the download reuses it, so it doesn't solve the puzzle again and sees exactly the qualities the list showed.
 
 ## Security and antivirus warnings
 
@@ -237,7 +237,7 @@ YouTube makes yt-dlp run a little JavaScript. yt-dlp does that with deno, one sm
 | The app | `%LOCALAPPDATA%\Programs\Dynamic` (or the folder you chose) |
 | yt-dlp and ffmpeg | the `bin` folder inside the app folder |
 | Settings, download list, cache, logs | `%APPDATA%\Dynamic` |
-| Your downloads | your Windows **Downloads** folder (change it in Settings) |
+| Your downloads | your OS **Downloads** folder (change it in Settings) |
 
 ## Build from source
 
@@ -275,38 +275,110 @@ python build.py
 python3 build.py --no-installer
 ```
 
-### Project structure
+## Project structure
 
-```text
-.github/
-assets/
-icons/
-scripts/
-src/
-.gitattributes
-.gitignore
-build.bat
-build.py
-changelog.md
-Dynamic.iss
-Dynamic.spec
-launcher.py
-LICENSE
-main.py
-make_zip.py
-README.md
-requirements.txt
-setup_wizard.py
-TERMS.md
-theme.py
-warmup.py
+```
+Dynamic/
+├── .github/
+│    ├── ISSUE_TEMPLATE/
+│    │   ├── bug_report.yml
+│    │   └── feature_request.yml
+│    └── workflows/
+│        ├── build.yml
+│        └── screenshots.yml 
+├── assets/
+│   ├── DYN.png
+│   ├── home.png
+│   └── trimload.png
+├── icons/
+│   └── ...
+├── scripts/
+│   └── check_downloads.py
+├── src/
+│   ├── core/
+│   │   ├── __init__.py
+│   │   ├── app_info.py
+│   │   ├── app_updater.py
+│   │   ├── binaries.py
+│   │   ├── cookie_capture.py
+│   │   ├── cookies.py
+│   │   ├── dns_proxy.py
+│   │   ├── downloader.py
+│   │   ├── Fetcher.py
+│   │   ├── infocache.py
+│   │   ├── models.py
+│   │   ├── notices.py
+│   │   ├── platform_info.py
+│   │   ├── prewarm.py
+│   │   ├── single_instance.py
+│   │   ├── universal_scraper.py
+│   │   ├── updater.py
+│   │   ├── wake_server.py
+│   │   ├── webview_login.py
+│   │   ├── ytdlp_auth.py
+│   │   └── ytdlp_cli.py
+│   ├── ui/
+│   │   ├── components/
+│   │   │   ├── __init__.py
+│   │   │   ├── binary_toast.py
+│   │   │   ├── combo.py
+│   │   │   ├── controls.py
+│   │   │   ├── cookie_widgets.py
+│   │   │   ├── login_page.py
+│   │   │   ├── navigation.py
+│   │   │   ├── overlay.py
+│   │   │   ├── skeleton.py
+│   │   │   └── toast.py
+│   │   ├── mixins/
+│   │   │   ├── __init__.py
+│   │   │   ├── about.py
+│   │   │   ├── appupdate.py
+│   │   │   ├── binaries.py
+│   │   │   ├── cookies.py
+│   │   │   ├── downloads.py
+│   │   │   ├── home.py
+│   │   │   ├── login.py
+│   │   │   ├── settings.py
+│   │   │   ├── updates.py
+│   │   │   └── window.py
+│   │   └── trim/
+│   │       ├── __init__.py
+│   │       ├── __main__.py
+│   │       ├── download.py
+│   │       ├── helpers.py
+│   │       ├── player.py
+│   │       ├── processing.py
+│   │       ├── signals.py
+│   │       ├── standalone.py
+│   │       ├── tab.py
+│   │       ├── ui.py
+│   │       └── widgets.py
+│   ├── __init__.py
+│   └── paths.py
+├── .gitattributes
+├── .gitignore
+├── build.bat
+├── build.py
+├── changelog.md
+├── Dynamic.iss
+├── Dynamic.spec
+├── launcher.py
+├── LICENSE
+├── main.py
+├── make_zip.py
+├── README.md
+├── requirements.txt
+├── setup_wizard.py
+├── TERMS.md
+├── theme.py
+└── warmup.py
 ```
 
 ## Contributing
 
 Bug reports, ideas and pull requests are welcome.
 
-- **Found a bug or want a feature?** [Open an issue](https://github.com/Archiversvoid/Dynamic-yt-dlp-GUI/issues). Please include your Windows version, the Dynamic version (Settings > Update), what you expected, and what happened. Logs are in `%APPDATA%\Dynamic\logs`.
+- **Found a bug or want a feature?** [Open an issue](https://github.com/Archiversvoid/Dynamic-yt-dlp-GUI/issues). Please include your OS, the Dynamic version (Settings > Update), what you expected, and what happened. Logs are in `<data-dir>/logs`.
 - **Want to change the code?**
 1. **Fork** the repository (the *Fork* button, top right).
 2. **Clone your fork** and make a branch:
@@ -331,7 +403,7 @@ Bug reports, ideas and pull requests are welcome.
 
 ## Disclaimer
 
-Dynamic is a graphical front end for [yt-dlp](https://github.com/yt-dlp/yt-dlp). It does not host, provide or endorse any content. You are responsible for following the terms of service of the sites you download from and the copyright laws that apply to you. Dynamic is not affiliated with yt-dlp, FFmpeg, or any website it can download from.
+Dynamic is a graphical front end for [yt-dlp](https://github.com/yt-dlp/yt-dlp). It does not host, provide or endorse any content. You are responsible for following the terms of service of the sites you download from and the copyright laws that apply to you. Dynamic is not affiliated with yt-dlp, FFmpeg, deno or any website it can download from.
 
 ## License and credits
 
@@ -341,5 +413,6 @@ Built with the help of these projects (downloaded separately; not bundled in the
 
 - [yt-dlp](https://github.com/yt-dlp/yt-dlp) – the download engine
 - [FFmpeg](https://ffmpeg.org/) – merging, trimming and converting (Windows builds by [gyan.dev](https://www.gyan.dev/ffmpeg/builds/))
+- [deno](https://github.com/denoland/deno/) – the JavaScript runtime
 - [Qt for Python (PySide6)](https://doc.qt.io/qtforpython-6/) – the interface
 - [PyInstaller](https://pyinstaller.org/) and [Inno Setup](https://jrsoftware.org/isinfo.php) – packaging and the installer
