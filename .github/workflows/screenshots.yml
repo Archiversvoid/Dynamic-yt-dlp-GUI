@@ -221,8 +221,6 @@ jobs:
           name: screenshots-linux
           path: screenshots/*.png
           retention-days: 5
-``` [0.1.4]
-
 <FollowUp>
 If you also want `linux` pinned to **`ubuntu-24.04`** instead of `ubuntu-latest`, let me know and I can swap that line in.
 </FollowUp>
