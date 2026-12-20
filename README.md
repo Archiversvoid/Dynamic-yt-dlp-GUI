@@ -33,7 +33,7 @@
 ## Screenshots
 
 <p align="center">
-  <img src="assets/home.gif" alt="Dynamic reading a link's streams" width="800" /><br/>
+  <img src="assets/home-demo.gif" alt="Dynamic reading a link's streams" width="800" /><br/>
   <sub><b>Home</b> – paste a link and Dynamic reads the available streams.</sub>
 </p>
 
