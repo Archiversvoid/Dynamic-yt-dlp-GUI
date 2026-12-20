@@ -288,6 +288,7 @@ Dynamic/
 │        └── screenshots.yml 
 ├── assets/
 │   ├── DYN.png
+│   ├── home.gif
 │   ├── home.png
 │   └── trimload.png
 ├── icons/
