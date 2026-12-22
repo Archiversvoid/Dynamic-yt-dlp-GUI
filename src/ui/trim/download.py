@@ -56,8 +56,11 @@ class TrimDownloadMixin:
 
         self._reset_inputs_style()
         self._update_est_size()
+        self._pl_trim_changed()
 
     def _update_est_size(self):
+        if self._pl_active():
+            return self._pl_update_est()
         if not self.current_info:
             return
 
@@ -118,6 +121,8 @@ class TrimDownloadMixin:
             self.est_size_lbl.setText(f"Est. size ~{size_mb:.1f} MB")
 
     def _on_download(self):
+        if self._pl_active():
+            return self._pl_download()
         if self.current_info and is_live_info(self.current_info):
             jiggle_widget(self.btn_download)
             self._show_toast_error("Can't download live streams")

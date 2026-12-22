@@ -3,12 +3,13 @@ from PySide6.QtWidgets import QWidget
 from src.ui.components.overlay import ProcessingOverlay
 from src.ui.trim.download import TrimDownloadMixin
 from src.ui.trim.player import TrimPlayerMixin
+from src.ui.trim.playlist import TrimPlaylistMixin
 from src.ui.trim.processing import TrimProcessingMixin
 from src.ui.trim.signals import TrimSignals
 from src.ui.trim.ui import TrimUiMixin
 
 
-class TrimLoadTab(TrimUiMixin, TrimPlayerMixin, TrimProcessingMixin, TrimDownloadMixin, QWidget):
+class TrimLoadTab(TrimPlaylistMixin, TrimUiMixin, TrimPlayerMixin, TrimProcessingMixin, TrimDownloadMixin, QWidget):
     """The TrimLoad tab. Behaviour lives in the mixins (src/ui/trim/*.py); this class wires them together.
     Mixins come BEFORE QWidget so their event overrides (resizeEvent) win."""
 

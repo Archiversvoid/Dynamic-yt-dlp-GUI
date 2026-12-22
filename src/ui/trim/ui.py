@@ -126,6 +126,13 @@ class TrimUiMixin:
 
         ed_layout.addWidget(self.meta_container)
 
+        bottom_row = QHBoxLayout()                       # [Playlist container | timeline + controls]; the container only shows for a playlist
+        bottom_row.setContentsMargins(0, 0, 0, 0)
+        bottom_row.setSpacing(10)
+        right_col = QVBoxLayout()
+        right_col.setContentsMargins(0, 0, 0, 0)
+        right_col.setSpacing(10)
+
         timeline_frame = QFrame()
         timeline_frame.setFixedHeight(54)
         _ss(timeline_frame, "background-color: #1A1A1A;")
@@ -156,7 +163,7 @@ class TrimUiMixin:
         self.range_slider.trimRangeChanged.connect(self._on_trim_range_changed)
         tl_layout.addWidget(self.range_slider, 1)
 
-        ed_layout.addWidget(timeline_frame)
+        right_col.addWidget(timeline_frame)
 
         dock_frame = QFrame()
         dock_frame.setFixedHeight(96) # Raised from 76 to fit two clean rows
@@ -234,13 +241,13 @@ class TrimUiMixin:
         self.qual_combo.currentIndexChanged.connect(self._update_est_size)
         
         # MOVED TO ROW 0
-        grid.addWidget(self.qual_combo, 0, 4)
+        grid.addWidget(self.qual_combo, 0, 5)
 
         self.est_size_lbl = QLabel("Est. size ~0 MB")
         _ss(self.est_size_lbl, "color: #EEEEEE; font-size: 13px;")
         
         # MOVED TO ROW 0
-        grid.addWidget(self.est_size_lbl, 0, 5)
+        grid.addWidget(self.est_size_lbl, 0, 6)
 
         # --- ROW 1: ACTION BUTTONS (Shifted Lower Right) ---
         spacer = QSpacerItem(40, 20, QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Minimum)
@@ -264,13 +271,15 @@ class TrimUiMixin:
         btn_layout.addWidget(self.btn_download)
 
         # MOVED TO ROW 1, SPANNING THE LOWER RIGHT COLUMNS
-        grid.addLayout(btn_layout, 1, 4, 1, 3)
+        grid.addLayout(btn_layout, 1, 5, 1, 3)
 
 
-        ed_layout.addWidget(dock_frame)
+        right_col.addWidget(dock_frame)
+        self._pl_build_widgets(bottom_row, right_col, ed_layout, grid)
         self.layout.addWidget(self.editor_container)
 
     def _show_initial_view(self):
+        self._pl_reset()
         # Safely release the network stream immediately to prevent Qt from freezing the main thread during reset
         if hasattr(self, 'player'):
             self.player.pause()
@@ -304,6 +313,7 @@ class TrimUiMixin:
         stays untouched since its other callers (the trim editor's own
         Cancel button, and the post-download reset) are genuine "start
         completely over" actions where clearing makes sense."""
+        self._pl_reset()
         if hasattr(self, 'player'):
             self.player.pause()
             self.player.setSource(QUrl())
@@ -396,6 +406,7 @@ class TrimUiMixin:
                 (self.video_frame.width() - self.preview_error_lbl.width()) // 2,
                 (self.video_frame.height() - self.preview_error_lbl.height()) // 2
             )
+        self._pl_on_resize()
 
     # defaults until a link has loaded (the real lists are set in _reveal_trim_result)
     _video_items = ()
@@ -456,3 +467,4 @@ class TrimUiMixin:
                 self.preview_error_lbl.hide()
                 
         self._update_est_size()
+        self._pl_mode_changed()

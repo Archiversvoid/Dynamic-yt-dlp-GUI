@@ -82,3 +82,4 @@ class TrimPlayerMixin:
         self.end_input.setText(format_time_str(end))
         self._reset_inputs_style()
         self._update_est_size()
+        self._pl_trim_changed()
