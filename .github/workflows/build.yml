@@ -1,17 +1,4 @@
 name: Build release
-
-# Builds Dynamic for Windows, macOS (Apple Silicon + Intel) and Linux (x86_64 AppImage) and attaches everything to ONE
-# GitHub release. Nothing reaches the app until the release is PUBLISHED.
-#
-#  A) From here: Actions -> "Build release" -> "Run workflow", type the version (e.g. 1.1.2).
-#     It builds THAT version and leaves a DRAFT release "v1.1.2" with the files attached. Open it under Releases, write the
-#     notes and press "Publish release". Leave the version empty for a test build (files kept on the run, no release).
-#
-#  B) From Releases: "Draft a new release" -> choose a tag -> type  v1.1.2  (or 1.1.2) ("Create new tag") -> write the notes ->
-#     Publish. Creating that tag starts this workflow: it builds THE TAG'S VERSION and attaches the files to your release.
-#     (Tick "Set as a pre-release" first if you want apps to ignore it until the files are there.)
-#
-# You never edit this file for a new version: the version comes from the box / the tag.
 on:
   push:
     tags:
