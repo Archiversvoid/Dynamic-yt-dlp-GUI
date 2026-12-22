@@ -8,6 +8,7 @@ from PySide6.QtGui import QColor, QCursor, QFont, QFontMetrics, QIcon, QPixmap
 from PySide6.QtWidgets import (
     QFrame, QGraphicsDropShadowEffect, QHBoxLayout, QLabel, QProgressBar, QPushButton, QSizePolicy, QVBoxLayout, QWidget)
 from theme import ss as _ss
+from src.core import playlist_dl
 from src.core.downloader import fetcher_download, friendly_error, strip_ansi
 from src.core.models import DownloadItem
 from src.paths import ICON_PATH, logs_dir, repo_root
@@ -198,6 +199,8 @@ class DownloadsMixin:
         if item.thumb_path and os.path.exists(item.thumb_path):
             thumb_lbl.setPixmap(_card_thumb_pixmap(item.thumb_path))
         main_h.addWidget(thumb_lbl)
+        if playlist_dl.is_playlist(item):
+            self._add_playlist_badge(thumb_lbl, item)
         right_v = QVBoxLayout(); right_v.setContentsMargins(0, 0, 0, 0); right_v.setSpacing(4)
         title_h = QHBoxLayout()
         title_lbl = ElidedLabel(item.title); _ss(title_lbl, f"color: {TEXT_MAIN}; font-size: 20px; font-weight: bold; border: none;")
@@ -271,6 +274,7 @@ class DownloadsMixin:
             stats_h = QHBoxLayout()
             dl_str, tot_str, pct_val, spd, eta = item.downloaded or "0MB", item.total_size or "Unknown", item.percent * 100, item.speed or "0Mb/s", item.eta or "--:--"
             stat_txt = "Download complete" if item.status == "done" else (f"Paused - {int(item.percent*100)}%" if item.status == "paused" else f"{dl_str} / {tot_str} ({pct_val:.1f}%)   {spd}   ETA: {eta}")
+            stat_txt = self._pl_status(item, stat_txt)
             stat_lbl = QLabel(stat_txt); _ss(stat_lbl, f"color: {TEAL_ACCENT if item.status == 'done' else (TEXT_MAIN if item.status == 'active' else TEXT_MUTED)}; font-size: 12px; font-weight: {'bold' if item.status == 'done' else 'normal'}; border: none;"); stats_h.addWidget(stat_lbl); card.stat_lbl = stat_lbl
             path_lbl = QLabel(item.out_dir); path_lbl.setCursor(QCursor(Qt.CursorShape.PointingHandCursor)); _ss(path_lbl, f"color: {TEXT_MUTED}; font-size: 12px; border: none;"); path_lbl.mousePressEvent = lambda e, it=item: self._reveal_in_explorer(it); stats_h.addWidget(path_lbl, alignment=Qt.AlignmentFlag.AlignRight)
             bar_v.addLayout(stats_h); prog_h.addLayout(bar_v); right_v.addLayout(prog_h)
@@ -282,7 +286,7 @@ class DownloadsMixin:
     def _start_download(self, item: DownloadItem):
         def _worker():
             prefer = id(item) in getattr(self, "_dl_prefer_cookies", set())          # right after a sign-in: use the new cookies from the start
-            evts = fetcher_download(item.url, item.selected_fid, item.out_dir, item.is_audio, item.start_time, item.end_time, item.audio_bitrate, prefer_cookies=prefer)
+            evts = (playlist_dl.events(item, prefer, fetcher_download) if playlist_dl.is_playlist(item) else fetcher_download(item.url, item.selected_fid, item.out_dir, item.is_audio, item.start_time, item.end_time, item.audio_bitrate, prefer_cookies=prefer))
             for evt in evts:
                 if item._cancelled: break
                 t = evt.get("type")
@@ -336,6 +340,7 @@ class DownloadsMixin:
         if hasattr(card, "stat_lbl"):
             dl_str, tot_str, pct_val, spd, eta = item.downloaded or "0MB", item.total_size or "Unknown", item.percent * 100, item.speed or "0Mb/s", item.eta or "--:--"
             txt = "Download complete" if item.status == "done" else (f"Paused - {int(item.percent*100)}%" if item.status == "paused" else f"{dl_str} / {tot_str} ({pct_val:.1f}%)   {spd}   ETA: {eta}")
+            txt = self._pl_status(item, txt)
             card.stat_lbl.setText(txt)
 
     def _show_download_notification(self, item):

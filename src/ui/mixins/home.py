@@ -157,7 +157,7 @@ class HomeMixin:
             # real work, not free) before doing that work, so there's a
             # visible loading state instead of a dead pause.
             self._clear_home_slot()
-            self.home_slot_layout.addWidget(self._build_home_skeleton_card(), alignment=Qt.AlignmentFlag.AlignTop | Qt.AlignmentFlag.AlignHCenter)
+            self.home_slot_layout.addWidget(self._build_skeleton_for_link(), alignment=Qt.AlignmentFlag.AlignTop | Qt.AlignmentFlag.AlignHCenter)
             self.proc_overlay.dismiss()
             # 30ms was long enough to dodge the "frozen" case, but for a
             # fast fetch it meant the skeleton was on screen for less
@@ -169,7 +169,7 @@ class HomeMixin:
 
     def _finish_home_reveal(self, run_id, info, url, thumb_path, fav_path, start_time, end_time):
         if run_id != self._proc_run_id: return
-        self._render_media_card_ui(info, url, thumb_path, fav_path, start_time, end_time)
+        self._render_link_card(info, url, thumb_path, fav_path, start_time, end_time)
         dur_s = round(self.proc_overlay._clock.elapsed() / 1000.0)
         color = theme.map_hex(ERROR_RED if dur_s >= 60 else TEXT_MAIN, "text")
         check_pix = self._icons.get("check", QIcon()).pixmap(22, 22)

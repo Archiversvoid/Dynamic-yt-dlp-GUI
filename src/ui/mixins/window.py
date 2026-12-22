@@ -222,7 +222,7 @@ class WindowMixin(BinariesMixin, AppUpdateMixin):
 
     def _load_icons(self):
         self._icons = {}
-        for name in ["home", "scissors", "downloads", "settings", "pause", "play", "trash", "trash red", "retry", "check", "collapse", "expand", "arrow-right", "info", "github", "reddit", "discord", "warning", "cookies"]:
+        for name in ["home", "scissors", "downloads", "settings", "pause", "play", "trash", "trash red", "retry", "check", "collapse", "expand", "arrow-right", "info", "github", "reddit", "discord", "warning", "cookies", "playlist"]:
             self._icons[name] = theme.icon(name, repo_root / "icons", cache_dir)
 
     def _load_downloads(self):
