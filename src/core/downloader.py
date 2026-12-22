@@ -84,9 +84,9 @@ def _site_name(url):
         if "soundcloud.com" in host: return "SoundCloud"
         if "deezer.com" in host: return "Deezer"
         if "tidal.com" in host: return "Tidal"
-        if "bandcamp.com" in host: return "Bandcamp"
         if "archive.org" in host: return "Internet Archive"
         if "tiktok.com" in host: return "TikTok"
+        if "bandcamp.com" in host: return "Bandcamp"
         if "youtu.be" in host or "youtube.com" in host: return "YouTube"
         host = host.replace("www.","").replace("m.","").replace("music.","")
         return host.split(".")[0].title()
@@ -260,6 +260,9 @@ def fetch_formats(url, prefer_cookies=False):
     this session: with it). On a login/bot error retry once with this SITE's saved cookies. If that still fails the result carries "auth"
     and the UI shows Login required (a real login problem, or - on a stubborn site, before any cookies were used - another failure); a
     broken connection gets a plain message; right after a sign-in the real error is shown (never the screen again)."""
+    from src.core import playlist as _pl, playlist_fetch as _plf
+    if _pl.looks_like_playlist(url):                                  # a playlist page: its items + the first one's qualities
+        return _plf.fetch_playlist_result(url, prefer_cookies)
     saved = cookies_path(url) if has_cookies(url) else None
     first = saved if (prefer_cookies or (saved is not None and ytdlp_auth.prefers_cookies(url))) else None
     res = _fetch_try(url, first)
@@ -306,7 +309,7 @@ def parse_kbps(text):
     return int(m.group(1)) if m else None
 
 
-def fetcher_download(url, selected_fid=None, out_dir=None, is_audio=False, start_time=None, end_time=None, audio_bitrate=None, prefer_cookies=False):
+def fetcher_download(url, selected_fid=None, out_dir=None, is_audio=False, start_time=None, end_time=None, audio_bitrate=None, prefer_cookies=False, yt_clients=None):
     # Every path below needs ffmpeg (merging video+audio, audio conversion, trimming). Say so up front
     # instead of downloading everything and failing at the very last step.
     if not ffmpeg_available():
@@ -384,7 +387,7 @@ def fetcher_download(url, selected_fid=None, out_dir=None, is_audio=False, start
                 # compiled build: the standalone yt-dlp.exe does the work
                 ytdlp_cli.run_download(q, cli_state, url, selected_fid, out_dir, is_audio, start_time, end_time,
                                        snap_mp3_bitrate(audio_bitrate), _is_youtube_url(url), friendly_error,
-                                       cookies=cookie_state["file"], user_agent=_site_ua(), proxy=_proxy(), info_json=cookie_state["info"])
+                                       cookies=cookie_state["file"], user_agent=_site_ua(), proxy=_proxy(), info_json=cookie_state["info"], yt_clients=yt_clients)
                 return
             os.makedirs(out_dir, exist_ok=True)
             ydl_opts = {
@@ -431,7 +434,7 @@ def fetcher_download(url, selected_fid=None, out_dir=None, is_audio=False, start
                     {'key': 'EmbedThumbnail'},
                 ]
             elif selected_fid:
-                ydl_opts['format'] = f"{selected_fid}+bestaudio/best"
+                ydl_opts['format'] = selected_fid[1:] if str(selected_fid).startswith("@") else f"{selected_fid}+bestaudio/best"
             else:
                 ydl_opts['format'] = 'bestvideo+bestaudio/best'
 
@@ -448,6 +451,8 @@ def fetcher_download(url, selected_fid=None, out_dir=None, is_audio=False, start
                 # the actual source of the high CPU usage during trimming.
                 ydl_opts['force_keyframes_at_cuts'] = True
 
+            if yt_clients:
+                ydl_opts["extractor_args"] = {"youtube": {"player_client": str(yt_clients).split(",")}}
             with ydl_mod.YoutubeDL(ydl_opts) as ydl:
                 info = None
                 if cookie_state["info"]:                                   # what the first look found (and solved): no second JS puzzle
@@ -559,3 +564,68 @@ def fetcher_download(url, selected_fid=None, out_dir=None, is_audio=False, start
                 break
     finally:
         ytdlp_cli.stop(cli_state)        # cancelled/paused (or finished): make sure no yt-dlp.exe keeps running
+
+
+def _fill_entries(entries, get_one, limit=40, workers=6, timeout=120):
+    """Titles / durations for list entries that came without them (SoundCloud's sets): each looked at on its own, several at a time.
+    Reading such a set in one go, track after track, took minutes. Entries beyond `limit` keep a name made from their link."""
+    from concurrent.futures import ThreadPoolExecutor, wait
+    todo = [e for e in entries if isinstance(e, dict) and not e.get("title") and (e.get("webpage_url") or e.get("url"))][:limit]
+    if not todo:
+        return entries
+
+    def one(e):
+        try:
+            got = get_one(e.get("webpage_url") or e.get("url"))
+        except Exception:
+            return
+        if isinstance(got, dict) and got.get("title"):
+            for k in ("title", "duration", "uploader", "channel", "thumbnail"):
+                if got.get(k) and not e.get(k):
+                    e[k] = got[k]
+            if got.get("webpage_url"):
+                e["webpage_url"] = got["webpage_url"]
+    pool = ThreadPoolExecutor(max_workers=workers)
+    wait([pool.submit(one, e) for e in todo], timeout=timeout)
+    pool.shutdown(wait=False, cancel_futures=True)
+    return entries
+
+
+def extract_playlist_info(url, cookiefile=None, proxy=None):
+    """A playlist's own info. Its items are listed but not opened (quick even for 200 videos); where that leaves most of them without a
+    title the first ones are looked at in parallel."""
+    ua = (user_agent_for(url) if cookiefile else None) or DEFAULT_UA
+    yt = _get_yt_dlp()
+    if cookiefile:
+        notices.emit("cookies")
+    if yt is None and ytdlp_exe() is None:
+        raise RuntimeError(ytdlp_unavailable_message())
+
+    def opts(flat):
+        o = {"quiet": True, "no_warnings": True, "skip_download": True, "socket_timeout": 30, "user_agent": ua}
+        if flat:
+            o["extract_flat"] = "in_playlist"
+        else:
+            o["noplaylist"] = True
+        if cookiefile:
+            o["cookiefile"] = str(cookiefile)
+        if proxy:
+            o["proxy"] = proxy
+        return o
+
+    def listing():
+        if yt is None:
+            return ytdlp_cli.extract_playlist(url, ua, youtube=_is_youtube_url(url), timeout=180, cookies=cookiefile, proxy=proxy)
+        with yt.YoutubeDL(opts(True)) as ydl:
+            return yt.YoutubeDL.sanitize_info(ydl.extract_info(url, download=False))
+
+    def one(entry_url):
+        if yt is None:
+            return ytdlp_cli.extract_info(entry_url, ua, youtube=_is_youtube_url(entry_url), timeout=60, cookies=cookiefile, proxy=proxy)
+        with yt.YoutubeDL(opts(False)) as ydl:
+            return yt.YoutubeDL.sanitize_info(ydl.extract_info(entry_url, download=False))
+    info = listing()
+    entries = [e for e in (info.get("entries") or []) if isinstance(e, dict)]
+    if entries and sum(1 for e in entries if not e.get("title")) * 2 > len(entries):
+        _fill_entries(entries, one)
+    return info

@@ -207,7 +207,7 @@ def stop(state):
             pass
 
 
-def run_download(q, state, url, selected_fid, out_dir, is_audio, start_time, end_time, kbps, youtube, to_error, cookies=None, user_agent=None, proxy=None, info_json=None):
+def run_download(q, state, url, selected_fid, out_dir, is_audio, start_time, end_time, kbps, youtube, to_error, cookies=None, user_agent=None, proxy=None, info_json=None, yt_clients=None):
     """Download `url`, putting {"type": "progress" | "done" | "error"} events on `q`."""
     try:
         path = exe()
@@ -236,11 +236,13 @@ def run_download(q, state, url, selected_fid, out_dir, is_audio, start_time, end
         if youtube:
             cmd += _YOUTUBE
         cmd += _cookie_args(cookies) + _js_args(path, youtube) + (["--user-agent", user_agent] if user_agent else []) + (["--proxy", proxy] if proxy else [])
+        if youtube and yt_clients:
+            cmd += ["--extractor-args", "youtube:player_client=%s" % yt_clients]
         if is_audio:
             cmd += ["-f", "bestaudio/best", "-x", "--audio-format", "mp3", "--audio-quality", "%dK" % kbps,
                     "--embed-metadata", "--embed-thumbnail"]
         elif selected_fid:
-            cmd += ["-f", "%s+bestaudio/best" % selected_fid]
+            cmd += ["-f", selected_fid[1:] if str(selected_fid).startswith("@") else "%s+bestaudio/best" % selected_fid]
         else:
             cmd += ["-f", "bestvideo+bestaudio/best"]
         if start_time is not None and end_time is not None:
@@ -305,3 +307,30 @@ def run_download(q, state, url, selected_fid, out_dir, is_audio, start_time, end
     except Exception as e:
         if not state["stop"]:
             q.put({"type": "error", "message": to_error(e), "raw": str(e)})
+
+
+def extract_playlist(url, user_agent, youtube=False, timeout=180, cookies=None, proxy=None, flat=True):
+    """yt-dlp -J --flat-playlist: the playlist's info with its items listed but not opened."""
+    path = get_binary_path("yt-dlp")
+    if not path:
+        raise RuntimeError("yt-dlp isn't installed")
+    cmd = [str(path), "-J", "--flat-playlist", "--yes-playlist", "--no-warnings", "--no-color", "--socket-timeout", "30", "--user-agent", user_agent]
+    if not flat:
+        cmd.remove("--flat-playlist")                       # every item read in full
+    if youtube:
+        cmd += _YOUTUBE
+    cmd += _cookie_args(cookies)
+    if proxy:
+        cmd += ["--proxy", proxy]
+    cmd.append(url)
+    try:
+        r = subprocess.run(cmd, capture_output=True, timeout=timeout, creationflags=_NO_WINDOW, stdin=subprocess.DEVNULL, env=child_env())
+    except subprocess.TimeoutExpired:
+        raise RuntimeError("Fetch operation timed out")
+    out = r.stdout.decode("utf-8", "replace").strip()
+    if r.returncode != 0 or not out:
+        raise RuntimeError(_error_text(r.stderr.decode("utf-8", "replace")) or "yt-dlp returned no data")
+    try:
+        return json.loads(out[out.find("{"):])
+    except ValueError:
+        raise RuntimeError("Could not read yt-dlp's answer")
