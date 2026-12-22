@@ -1,34 +1,31 @@
-<html>
-<body>
-<!--StartFragment--><html><head></head><body><h1>Dynamic 1.3.0 – sign-in, saved cookies and a better YouTube</h1>
-<h2>What's new</h2>
-<ul>
-<li><strong>Sites that ask you to sign in now work.</strong> When a link needs a login (Reddit, Vimeo, YouTube's "confirm you're not a bot" …), Dynamic first retries with a saved login if it has one; otherwise a <strong>Login required</strong> screen opens. Sign in in the window that appears, close it, and the link or download carries on by itself.</li>
-<li><strong>Settings &gt; Cookies.</strong> Every saved login is a card: the site, how many cookies, an estimate of when it expires, <strong>Export cookie</strong> (Netscape format) and a bin (click twice to delete). <strong>Import</strong> takes a <code>cookies.txt</code> from your browser; imported logins are kept apart and marked "Added via import". A site has one login at a time.</li>
-<li><strong>deno</strong> is installed with yt-dlp and ffmpeg (first-run setup or Settings &gt; Update, with a "From disk…" option and a reminder toast if it's missing). It runs only when YouTube needs it – no server.</li>
-<li><strong>Better YouTube.</strong> Dynamic no longer forces YouTube's older client list, so yt-dlp can offer the qualities it can currently get. A link is looked at once: the download reuses that result, so the JS puzzle isn't solved twice and the quality you picked is the one that downloads.</li>
-<li><strong>Fewer wasted waits.</strong> "Page needs to be reloaded" is no longer retried blindly; with no saved login you go straight to the sign-in screen, and a login that worked is used from the start next time.</li>
-<li><strong>Connection fallback.</strong> If <code>yt-dlp.exe</code> can't connect (DNS or network errors), Dynamic retries through its own connection. Details are in <code>logs/network.log</code>.</li>
-<li><strong>Toasts while a link is processed:</strong> "Cookies are in use" and "deno is solving a JS puzzle".</li>
-</ul>
-<h2>Downloads</h2>
+## Dynamic 1.3.1
+### What's new
+- Playlist support on **Home**: playlist card (name, total length, count badge, Playlist container), right-click to select titles, a quality per title, "Download all in this quality / bitrate" with a dropdown that shows size estimates, a one-time hint toast with a Dismiss button, and a skeleton loader shaped like the card.
+- Playlist support in **TrimLoad**: Playlist container beside the timeline, count badge on the player, one video open at a time, a trim and a quality remembered per video, trimmed rows highlighted in the sidebar colour, and a download that gives each video its own start, end and quality.
+- Playlists download as **one item** in the Downloads tab, into a folder named after the playlist (`Name (1)`, `Name (2)` … when the folder exists), with a count badge on the thumbnail and a `done/total` counter.
+- Failure reasons on the card (`Finished - 1 failed (reason)` / `All N failed - reason`) and `logs/playlist.log`.
+- Audio playlists open on Audio with the Video switch faded out, as on a normal link.
+- `src/core`: `playlist.py`, `playlist_fetch.py`, `playlist_dl.py`. `src/ui`: `components/playlist_widgets.py`, `mixins/playlist_home.py`, `trim/playlist.py`.
+- Toasts can carry a button and stay until used (`show_toast(..., action_text, on_action, persistent)`).
+- `icons/playlist.png` is used for the playlist icon.
 
-System | File
--- | --
-Windows | Dynamic-Setup-1.3.0.exe
-macOS, Apple Silicon | Dynamic-1.3.0-macos-arm64.dmg
-macOS, Intel | Dynamic-1.3.0-macos-x86_64.dmg
-Linux | Dynamic-1.3.0-x86_64.AppImage or Dynamic-1.3.0-linux-x86_64.tar.gz
+### Changed
+- Playlist links are read as a quick list (titles, lengths, links) plus one full look at the first video; the rest are looked at only when needed.
+- SoundCloud sets whose list has no titles: the first 40 tracks are looked up in parallel; the others are named from their links.
+- Playlist rows are re-styled only when their look changes; moving trim handles only updates the size estimate.
+- Opening another video in TrimLoad shows "Loading..." in the video feed (the video surface is hidden meanwhile); videos opened in the last 20 minutes are remembered and reopen at once.
+- Format choice for playlist videos is a complete expression that always includes audio and falls back to the closest quality (`@…` expressions are passed to yt-dlp as they are).
+- TrimLoad's playlist badge is gray with 30% transparency; Home's and the Downloads card's badge stay black. Badges show text only, centred, and only the corner in the thumbnail's corner is rounded.
 
+### Fixed
+- A playlist video downloaded without sound was reported as finished: every finished video is now checked, and one without sound is deleted and fetched again once.
+- A quality that a video doesn't have (for example 144p) made its download fail; the closest quality is used instead.
+- Audio downloads without a known bitrate failed; they now use 192 kbps.
+- YouTube Music playlists were labelled "YouTube" (name and icon) on Home and in Downloads.
+- Badge text turned black in the light theme; it is now white in every theme.
+- Removed the hover text on playlist titles.
+- The Downloads counter stayed at `0/N` while the next video was being looked up; the card now updates between videos.
 
-<p>Each file has a matching <code>.sha256.txt</code>.</p>
-<h2>Good to know</h2>
-<ul>
-<li><strong>Logins are plain-text files</strong> in Dynamic's data folder (<code>cookies/</code> and <code>cookies_imported/</code>), readable only by you on macOS and Linux. Delete a site's card to sign out of it.</li>
-<li><strong>Windows</strong> needs the Microsoft Edge WebView2 Runtime for the sign-in window (included in Windows 11 and Edge). <strong>Linux</strong> needs <code>python3-gi</code> and <code>gir1.2-webkit2-4.1</code> (or your distro's equivalents); without them you can still import a <code>cookies.txt</code>.</li>
-<li>If a site still refuses a link right after you sign in, delete its login in Settings &gt; Cookies and sign in again, or import a fresh <code>cookies.txt</code>.</li>
-<li>MP3 output tops out at 320 kbps, whatever bitrate the source stream shows.</li>
-<li>Not code-signed: if macOS or Windows warns, see the 1.2.0 notes. Windows updates inside the app; macOS and Linux: download the new version from this page.</li>
-</ul></body></html><!--EndFragment-->
-</body>
-</html>
+### Notes
+- A playlist that was downloading when Dynamic was closed can't be resumed afterwards.
+- A video link that also carries `&list=…` is still treated as a single video; only playlist pages are playlists.
