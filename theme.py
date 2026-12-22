@@ -253,7 +253,7 @@ def accent_text():
 # ----------------------------------------------------------------- icons
 # Icons that are single-color glyphs. Colored art (check, "trash red") is left alone.
 _MONO = {"home", "scissors", "downloads", "settings", "collapse", "expand",
-         "arrow-right", "pause", "play", "trash", "retry", "info", "github", "reddit", "discord", "cookies_set", "cookies"}
+         "arrow-right", "pause", "play", "trash", "retry", "info", "github", "reddit", "discord", "cookies_set", "cookies", "playlist"}
 _LIGHT_TINT = {"cookies_set"}       # light-gray glyphs: dark gray on the light theme
 _icon_base = {}     # name -> (QImage, avg_luminance, avg_saturation)
 _icon_cache = {}    # (name, mode) -> QPixmap

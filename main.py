@@ -13,6 +13,7 @@ from src.ui.mixins.downloads import DownloadsMixin
 from src.ui.mixins.home import HomeMixin
 from src.ui.mixins.login import LoginMixin
 from src.ui.mixins.cookies import CookiesMixin
+from src.ui.mixins.playlist_home import PlaylistHomeMixin
 from src.ui.mixins.settings import SettingsMixin
 from src.ui.mixins.updates import UpdatesMixin
 from src.ui.mixins.window import WindowMixin
@@ -29,7 +30,7 @@ if sys.platform == "win32":                      # taskbar grouping (Windows onl
         pass
 
 
-class DynamicPC(WindowMixin, HomeMixin, DownloadsMixin, SettingsMixin, UpdatesMixin, LoginMixin, CookiesMixin, AboutMixin, QMainWindow):
+class DynamicPC(WindowMixin, HomeMixin, DownloadsMixin, SettingsMixin, UpdatesMixin, LoginMixin, CookiesMixin, PlaylistHomeMixin, AboutMixin, QMainWindow):
     """The application window. Behaviour lives in the mixins (src/ui/mixins);
     this class only wires them together. Mixins come BEFORE QMainWindow so their
     event overrides (showEvent, closeEvent, ...) win."""
