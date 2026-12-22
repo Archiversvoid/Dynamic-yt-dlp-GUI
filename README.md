@@ -310,6 +310,9 @@ Dynamic/
 │   │   ├── models.py
 │   │   ├── notices.py
 │   │   ├── platform_info.py
+│   │   ├── playlist.py
+│   │   ├── playlist_dl.py
+│   │   ├── playlist_fetch.py
 │   │   ├── prewarm.py
 │   │   ├── single_instance.py
 │   │   ├── universal_scraper.py
@@ -328,6 +331,7 @@ Dynamic/
 │   │   │   ├── login_page.py
 │   │   │   ├── navigation.py
 │   │   │   ├── overlay.py
+│   │   │   ├── playlist_widgets.py
 │   │   │   ├── skeleton.py
 │   │   │   └── toast.py
 │   │   ├── mixins/
@@ -339,6 +343,7 @@ Dynamic/
 │   │   │   ├── downloads.py
 │   │   │   ├── home.py
 │   │   │   ├── login.py
+│   │   │   ├── playlist_home.py
 │   │   │   ├── settings.py
 │   │   │   ├── updates.py
 │   │   │   └── window.py
@@ -348,6 +353,7 @@ Dynamic/
 │   │       ├── download.py
 │   │       ├── helpers.py
 │   │       ├── player.py
+│   │       ├── playlist.py
 │   │       ├── processing.py
 │   │       ├── signals.py
 │   │       ├── standalone.py
