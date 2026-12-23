@@ -1,4 +1,4 @@
-name: Debug macOS Build (Live VNC)
+name: Debug macOS Build (Browser VNC)
 
 on:
   workflow_dispatch:
@@ -14,9 +14,9 @@ on:
 
 jobs:
   vnc-debug:
-    name: Interactive macOS Test (${{ inputs.arch }})
+    name: Browser macOS Test (${{ inputs.arch }})
     runs-on: ${{ inputs.arch }}
-    timeout-minutes: 25
+    timeout-minutes: 20
     env:
       PYTHONUTF8: "1"
     steps:
@@ -33,7 +33,7 @@ jobs:
       - name: Build macOS .dmg
         run: python build.py --ci --no-installer
 
-      - name: Enable macOS Screen Sharing (VNC)
+      - name: Start macOS Screen Sharing, noVNC, and Cloudflare Web Link
         run: |
           sudo /System/Library/CoreServices/RemoteManagement/ARDAgent.app/Contents/Resources/kickstart \
             -activate -configure -access -on \
@@ -41,20 +41,20 @@ jobs:
             -clientopts -setvncpw -vncpw "${{ secrets.VNC_PASSWORD }}" \
             -restart -agent -privs -all
 
-      - name: Install and start Ngrok VNC tunnel
-        env:
-          NGROK_AUTHTOKEN: ${{ secrets.NGROK_AUTHTOKEN }}
-        run: |
-          brew install ngrok/ngrok/ngrok
-          ngrok config add-authtoken "$NGROK_AUTHTOKEN"
-          ngrok tcp 5900 --log=stdout > ngrok.log &
-          sleep 5
-          echo "=== COPY THIS ADDRESS INTO REALVNC / TIGERVNC ==="
-          grep -oE 'tcp://[0-9a-zA-Z.-]+:[0-9]+' ngrok.log | head -n 1
-          echo "================================================"
+          brew install novnc cloudflared
+          NOVNC_PATH=$(brew --prefix novnc)/share/novnc/
+          websockify --web="$NOVNC_PATH" 6080 localhost:5900 > /dev/null 2>&1 &
+          cloudflared tunnel --url http://localhost:6080 > cf.log 2>&1 &
+          sleep 6
 
-      - name: Keep session alive for testing (max 20 mins)
+          echo "=========================================================="
+          echo "CLICK THIS LINK TO SEE THE MAC IN YOUR BROWSER:"
+          URL=$(grep -oE 'https://[a-zA-Z0-9-]+\.trycloudflare\.com' cf.log | head -n 1)
+          echo "${URL}/vnc.html"
+          echo "=========================================================="
+
+      - name: Keep session alive for testing (max 10 mins)
         run: |
-          echo "Your built .dmg is located in: $(pwd)/Output"
+          echo "Your built .dmg is in: $(pwd)/Output"
           echo "Cancel this workflow in GitHub Actions as soon as you finish testing."
-          sleep 1200
+          sleep 600
