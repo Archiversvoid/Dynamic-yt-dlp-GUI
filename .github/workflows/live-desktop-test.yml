@@ -20,7 +20,7 @@ jobs:
   live-desktop:
     name: Live Desktop (${{ inputs.os }})
     runs-on: ${{ inputs.os }}
-    timeout-minutes: 25
+    timeout-minutes: 60
     env:
       PYTHONUTF8: "1"
     steps:
@@ -204,7 +204,7 @@ jobs:
             Write-Host "Warning: $PWD\Output was not found."
           }
           Write-Host "Cancel this workflow in GitHub Actions as soon as you finish testing."
-          Start-Sleep -Seconds 900
+          Start-Sleep -Seconds 3000
 
       # --- KEEP SESSION ALIVE (LINUX & MACOS) ---
       - name: Keep session alive for testing (Linux & macOS)
@@ -213,4 +213,4 @@ jobs:
         run: |
           echo "Built files are in $(pwd)/Output"
           echo "Cancel this workflow in GitHub Actions as soon as you finish testing."
-          sleep 900
+          sleep 3000
