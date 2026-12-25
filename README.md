@@ -391,7 +391,7 @@ Bug reports, ideas and pull requests are welcome.
 1. **Fork** the repository (the *Fork* button, top right).
 2. **Clone your fork** and make a branch:
      ```powershell
-     git clone https://github.com/<your-username>/Dynamic-yt-dlp-GUI.git
+     git clone https://github.com/Archiversvoid/Dynamic-yt-dlp-GUI.git
      cd Dynamic-yt-dlp-GUI
      git checkout -b my-change
      ```
