@@ -100,23 +100,26 @@ jobs:
           URL=$(grep -oE 'https://[a-zA-Z0-9-]+\.trycloudflare\.com' cf.log | head -n 1)
           echo "=== OPEN IN BROWSER: ${URL}/vnc.html ==="
 
-      # --- START WINDOWS BROWSER VNC ---
+      # --- START WINDOWS BROWSER VNC & KEEP ALIVE ---
       - name: Windows - Start TightVNC & Browser Link
         if: ${{ runner.os == 'Windows' }}
         shell: pwsh
         run: |
-          $pass = "${{ secrets.VNC_PASSWORD }}"
           Start-Process "C:\Program Files\TightVNC\tvnserver.exe" -ArgumentList "-install -silent" -Wait
           & "C:\Program Files\TightVNC\tvnserver.exe" -controlservice -reload
           Start-Sleep -Seconds 2
-          Start-Process python -ArgumentList "-m websockify --web=C:\noVNC 6080 localhost:5900" -WindowStyle Hidden
-          Start-Process cloudflared -ArgumentList "tunnel --url http://localhost:6080" -RedirectStandardError "cf.log" -WindowStyle Hidden
+          $ws = Start-Process python -ArgumentList "-m websockify --web=C:\noVNC 6080 localhost:5900" -PassThru -WindowStyle Hidden
+          $cf = Start-Process cloudflared -ArgumentList "tunnel --url http://localhost:6080" -RedirectStandardError "cf.log" -PassThru -WindowStyle Hidden
           Start-Sleep -Seconds 6
           $url = (Select-String -Path "cf.log" -Pattern "https://[a-zA-Z0-9-]+\.trycloudflare\.com").Matches.Value | Select-Object -First 1
           Write-Host "=== OPEN IN BROWSER: $url/vnc.html ==="
+          Write-Host "Built files are in: $PWD\Output"
+          Write-Host "Cancel this workflow in GitHub Actions as soon as you finish testing."
+          Start-Sleep -Seconds 900
 
-      # --- KEEP SESSION ALIVE ---
-      - name: Keep session alive for testing (max 15 mins)
+      # --- KEEP SESSION ALIVE (LINUX & MACOS) ---
+      - name: Keep session alive for testing (Linux & macOS)
+        if: ${{ runner.os != 'Windows' }}
         shell: bash
         run: |
           echo "Built files are in $(pwd)/Output"
