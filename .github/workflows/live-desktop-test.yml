@@ -80,12 +80,24 @@ jobs:
             echo "ERROR: Set the VNC_PASSWORD secret in GitHub repo Settings -> Secrets -> Actions."
             exit 1
           fi
-          sudo dscl . -passwd /Users/runner "$VNC_PASSWORD"
+          # Create a fresh local admin user because macOS blocks changing runner's password without the old one
+          sudo dscl . -delete /Users/vncuser > /dev/null 2>&1 || true
+          MAX_ID=$(dscl . -list /Users UniqueID | awk '{print $2}' | sort -n | tail -n 1)
+          NEW_UID=$(( MAX_ID < 500 ? 501 : MAX_ID + 1 ))
+          sudo dscl . -create /Users/vncuser
+          sudo dscl . -create /Users/vncuser UserShell /bin/bash
+          sudo dscl . -create /Users/vncuser RealName "VNC User"
+          sudo dscl . -create /Users/vncuser UniqueID "$NEW_UID"
+          sudo dscl . -create /Users/vncuser PrimaryGroupID 80
+          sudo dscl . -create /Users/vncuser NFSHomeDirectory /Users/vncuser
+          sudo dscl . -passwd /Users/vncuser "$VNC_PASSWORD"
+          sudo createhomedir -c -u vncuser > /dev/null 2>&1 || true
+          # Also set legacy VNC password (first 8 chars, XOR-encoded)
+          printf '%s\n' "$VNC_PASSWORD" | perl -we 'BEGIN { @k = unpack "C*", pack "H*", "1734516E8BA8C5E2FF1C39567390ADCA"}; $_ = <>; chomp; s/^(.{8}).*/$1/; @p = unpack "C*", $_; foreach (@k) { printf "%02X", $_ ^ (shift @p || 0) }; print "\n"' | sudo tee /Library/Preferences/com.apple.VNCSettings.txt > /dev/null
           sudo /System/Library/CoreServices/RemoteManagement/ARDAgent.app/Contents/Resources/kickstart \
-            -activate -configure -access -on \
+            -activate -configure -allowAccessFor -allUsers -privs -all \
             -clientopts -setvnclegacy -vnclegacy yes \
-            -clientopts -setvncpw -vncpw "$VNC_PASSWORD" \
-            -restart -agent -privs -all
+            -restart -agent -console
           brew install cloudflared
           curl -fsSL https://github.com/novnc/noVNC/archive/refs/tags/v1.5.0.tar.gz -o /tmp/novnc.tar.gz
           rm -rf /tmp/noVNC /tmp/noVNC-1.5.0
@@ -109,9 +121,14 @@ jobs:
             exit 1
           fi
           if [ -d "$PWD/Output" ]; then
+            sudo mkdir -p /Users/Shared/Output /Users/vncuser/Desktop
+            sudo cp -R "$PWD/Output/"* /Users/Shared/Output/ 2>/dev/null || true
+            sudo cp -R "$PWD/Output/"* /Users/vncuser/Desktop/ 2>/dev/null || true
+            sudo chmod -R a+rX /Users/Shared/Output /Users/vncuser/Desktop
             cp -R "$PWD/Output/"* ~/Desktop/ 2>/dev/null || true
-            echo "Copied built files to ~/Desktop"
+            echo "Copied built files to Desktop and /Users/Shared/Output"
           fi
+          echo "=== LOGIN USERNAME: vncuser | PASSWORD: your VNC_PASSWORD secret ==="
           echo "=== OPEN IN BROWSER: ${URL}/vnc.html ==="
 
       # --- START LINUX BROWSER VNC ---
