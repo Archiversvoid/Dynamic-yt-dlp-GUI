@@ -79,12 +79,32 @@ jobs:
             -clientopts -setvnclegacy -vnclegacy yes \
             -clientopts -setvncpw -vncpw "${{ secrets.VNC_PASSWORD }}" \
             -restart -agent -privs -all
-          brew install novnc cloudflared
-          NOVNC_PATH=$(brew --prefix novnc)/share/novnc/
-          websockify --web="$NOVNC_PATH" 6080 localhost:5900 > /dev/null 2>&1 &
+          brew install cloudflared
+          curl -fsSL https://github.com/novnc/noVNC/archive/refs/tags/v1.5.0.tar.gz -o /tmp/novnc.tar.gz
+          rm -rf /tmp/noVNC /tmp/noVNC-1.5.0
+          tar -xzf /tmp/novnc.tar.gz -C /tmp
+          mv /tmp/noVNC-1.5.0 /tmp/noVNC
+          rm -f /tmp/novnc.tar.gz
+          python -m pip install websockify
+          python -m websockify --web=/tmp/noVNC 6080 localhost:5900 > ws.log 2>&1 &
           cloudflared tunnel --url http://localhost:6080 > cf.log 2>&1 &
-          sleep 6
-          URL=$(grep -oE 'https://[a-zA-Z0-9-]+\.trycloudflare\.com' cf.log | head -n 1)
+          URL=""
+          for i in $(seq 1 15); do
+            sleep 2
+            URL=$(grep -oE 'https://[a-zA-Z0-9-]+\.trycloudflare\.com' cf.log | head -n 1 || true)
+            if [ -n "$URL" ]; then
+              break
+            fi
+          done
+          if [ -z "$URL" ]; then
+            echo "Failed to get Cloudflare tunnel URL. Log:"
+            cat cf.log || true
+            exit 1
+          fi
+          if [ -d "$PWD/Output" ]; then
+            cp -R "$PWD/Output/"* ~/Desktop/ 2>/dev/null || true
+            echo "Copied built files to ~/Desktop"
+          fi
           echo "=== OPEN IN BROWSER: ${URL}/vnc.html ==="
  
       # --- START LINUX BROWSER VNC ---
@@ -146,6 +166,19 @@ jobs:
           }
           Write-Host "=== OPEN IN BROWSER: $url/vnc.html ==="
           Write-Host "Built files are in: $PWD\Output"
+          $desktop = [Environment]::GetFolderPath("Desktop")
+          if (Test-Path "$PWD\Output") {
+            Copy-Item -Path "$PWD\Output\*" -Destination $desktop -Recurse -Force
+            Write-Host "Copied built files to Desktop: $desktop"
+            $installer = Get-ChildItem -Path "$PWD\Output" -File | Where-Object { $_.Name -match "(Setup|Installer).*\.exe$" } | Select-Object -First 1
+            if ($installer) {
+              Write-Host "Installing $($installer.Name) silently..."
+              Start-Process -FilePath $installer.FullName -ArgumentList "/VERYSILENT /SUPPRESSMSGBOXES /NORESTART /SP-" -Wait
+              Write-Host "Installed $($installer.Name)"
+            }
+          } else {
+            Write-Host "Warning: $PWD\Output was not found."
+          }
           Write-Host "Cancel this workflow in GitHub Actions as soon as you finish testing."
           Start-Sleep -Seconds 900
  
