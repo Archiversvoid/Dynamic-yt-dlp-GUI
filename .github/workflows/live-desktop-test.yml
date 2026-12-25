@@ -1,5 +1,5 @@
 name: Live Desktop Test (Browser VNC)
- 
+
 on:
   workflow_dispatch:
     inputs:
@@ -15,7 +15,7 @@ on:
           - macos-latest
           - macos-15-intel
           - windows-latest
- 
+
 jobs:
   live-desktop:
     name: Live Desktop (${{ inputs.os }})
@@ -25,12 +25,12 @@ jobs:
       PYTHONUTF8: "1"
     steps:
       - uses: actions/checkout@v4
- 
+
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
           cache: pip
- 
+
       # --- LINUX SETUP ---
       - name: Linux - Install Qt libs, desktop, noVNC, and Cloudflare
         if: ${{ runner.os == 'Linux' }}
@@ -43,7 +43,7 @@ jobs:
           chmod +x /tmp/appimagetool && sudo mv /tmp/appimagetool /usr/local/bin/appimagetool
           curl -fsSL https://github.com/cloudflare/cloudflared/releases/latest/download/cloudflared-linux-amd64 -o /tmp/cloudflared
           chmod +x /tmp/cloudflared && sudo mv /tmp/cloudflared /usr/local/bin/cloudflared
- 
+
       # --- WINDOWS SETUP ---
       - name: Windows - Install Inno Setup, TightVNC, noVNC, and Cloudflare
         if: ${{ runner.os == 'Windows' }}
@@ -56,11 +56,11 @@ jobs:
           Rename-Item -Path C:\noVNC-1.5.0 -NewName noVNC
           Remove-Item -Path C:\novnc.zip -Force
           python -m pip install websockify
- 
+
       # --- BUILD DYNAMIC ---
       - name: Install Python packages
         run: python -m pip install -r requirements.txt
- 
+
       - name: Build Dynamic
         shell: bash
         run: |
@@ -69,15 +69,22 @@ jobs:
           else
             python build.py --ci
           fi
- 
+
       # --- START MACOS BROWSER VNC ---
       - name: macOS - Start Screen Sharing & Browser Link
         if: ${{ runner.os == 'macOS' }}
+        env:
+          VNC_PASSWORD: ${{ secrets.VNC_PASSWORD }}
         run: |
+          if [ -z "$VNC_PASSWORD" ]; then
+            echo "ERROR: Set the VNC_PASSWORD secret in GitHub repo Settings -> Secrets -> Actions."
+            exit 1
+          fi
+          sudo dscl . -passwd /Users/runner "$VNC_PASSWORD"
           sudo /System/Library/CoreServices/RemoteManagement/ARDAgent.app/Contents/Resources/kickstart \
             -activate -configure -access -on \
             -clientopts -setvnclegacy -vnclegacy yes \
-            -clientopts -setvncpw -vncpw "${{ secrets.VNC_PASSWORD }}" \
+            -clientopts -setvncpw -vncpw "$VNC_PASSWORD" \
             -restart -agent -privs -all
           brew install cloudflared
           curl -fsSL https://github.com/novnc/noVNC/archive/refs/tags/v1.5.0.tar.gz -o /tmp/novnc.tar.gz
@@ -106,7 +113,7 @@ jobs:
             echo "Copied built files to ~/Desktop"
           fi
           echo "=== OPEN IN BROWSER: ${URL}/vnc.html ==="
- 
+
       # --- START LINUX BROWSER VNC ---
       - name: Linux - Start XFCE Desktop & Browser Link
         if: ${{ runner.os == 'Linux' }}
@@ -123,7 +130,7 @@ jobs:
           sleep 6
           URL=$(grep -oE 'https://[a-zA-Z0-9-]+\.trycloudflare\.com' cf.log | head -n 1)
           echo "=== OPEN IN BROWSER: ${URL}/vnc.html ==="
- 
+
       # --- START WINDOWS BROWSER VNC & KEEP ALIVE ---
       - name: Windows - Start TightVNC & Browser Link
         if: ${{ runner.os == 'Windows' }}
@@ -181,7 +188,7 @@ jobs:
           }
           Write-Host "Cancel this workflow in GitHub Actions as soon as you finish testing."
           Start-Sleep -Seconds 900
- 
+
       # --- KEEP SESSION ALIVE (LINUX & MACOS) ---
       - name: Keep session alive for testing (Linux & macOS)
         if: ${{ runner.os != 'Windows' }}
