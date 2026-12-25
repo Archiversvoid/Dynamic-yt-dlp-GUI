@@ -39,9 +39,9 @@ jobs:
           sudo apt-get install -y libegl1 libgl1 libxkbcommon-x11-0 libxcb-cursor0 libxcb-icccm4 libxcb-image0 libxcb-keysyms1 \
             libxcb-randr0 libxcb-render-util0 libxcb-shape0 libxcb-xinerama0 libxcb-xkb1 libdbus-1-3 libfontconfig1 libpulse0 \
             libfuse2 xfce4 xfce4-goodies x11vnc xvfb novnc websockify
-          wget -q https://github.com -O appimagetool
+          wget -q "https://github.com" -O appimagetool
           chmod +x appimagetool && sudo mv appimagetool /usr/local/bin/appimagetool
-          wget -q https://github.com -O cloudflared
+          wget -q "https://github.com" -O cloudflared
           chmod +x cloudflared && sudo mv cloudflared /usr/local/bin/cloudflared
 
       # --- WINDOWS SETUP ---
@@ -50,7 +50,7 @@ jobs:
         shell: pwsh
         run: |
           choco install innosetup tightvnc cloudflared -y --no-progress
-          git clone --depth 1 https://github.com C:\noVNC
+          git clone --depth 1 "https://github.com" C:\noVNC
           python -m pip install websockify
 
       # --- BUILD DYNAMIC ---
@@ -106,10 +106,12 @@ jobs:
         shell: pwsh
         run: |
           Start-Process "C:\Program Files\TightVNC\tvnserver.exe" -ArgumentList "-install -silent" -Wait
+          New-Item -Path "HKLM:\SOFTWARE\TightVNC\Server" -Force | Out-Null
+          Set-ItemProperty -Path "HKLM:\SOFTWARE\TightVNC\Server" -Name "UseVncAuthentication" -Value 0
           & "C:\Program Files\TightVNC\tvnserver.exe" -controlservice -reload
           Start-Sleep -Seconds 2
-          $ws = Start-Process python -ArgumentList "-m websockify --web=C:\noVNC 6080 localhost:5900" -PassThru -WindowStyle Hidden
-          $cf = Start-Process cloudflared -ArgumentList "tunnel --url http://localhost:6080" -RedirectStandardError "cf.log" -PassThru -WindowStyle Hidden
+          $ws = Start-Process python -ArgumentList "-m websockify --web=C:\noVNC 127.0.0.1:6080 127.0.0.1:5900" -PassThru -WindowStyle Hidden
+          $cf = Start-Process cloudflared -ArgumentList "tunnel --url http://127.0.0.1:6080" -RedirectStandardError "cf.log" -PassThru -WindowStyle Hidden
           Start-Sleep -Seconds 6
           $url = (Select-String -Path "cf.log" -Pattern "https://[a-zA-Z0-9-]+\.trycloudflare\.com").Matches.Value | Select-Object -First 1
           Write-Host "=== OPEN IN BROWSER: $url/vnc.html ==="
