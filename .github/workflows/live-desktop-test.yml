@@ -56,14 +56,7 @@ jobs:
             Write-Host "ERROR: Set the VNC_PASSWORD secret in GitHub repo Settings -> Secrets -> Actions."
             exit 1
           }
-          $vncPass = $env:VNC_PASSWORD
-          if ($vncPass.Length -gt 8) {
-            Write-Host "Note: TightVNC only uses the first 8 characters of VNC_PASSWORD."
-            $vncPass = $vncPass.Substring(0, 8)
-          }
-          choco install innosetup cloudflared -y --no-progress
-          $msiArgs = "ADDLOCAL=Server SERVER_REGISTER_AS_SERVICE=1 SET_ACCEPTRFBCONNECTIONS=1 VALUE_OF_ACCEPTRFBCONNECTIONS=1 SET_ALLOWLOOPBACK=1 VALUE_OF_ALLOWLOOPBACK=1 SET_USEVNCAUTHENTICATION=1 VALUE_OF_USEVNCAUTHENTICATION=1 SET_PASSWORD=1 VALUE_OF_PASSWORD=$vncPass"
-          choco install tightvnc -y --no-progress --install-arguments $msiArgs
+          choco install innosetup tightvnc cloudflared -y --no-progress
           curl.exe -fsSL https://github.com/novnc/noVNC/archive/refs/tags/v1.5.0.zip -o C:\novnc.zip
           Remove-Item -Path C:\noVNC -Recurse -Force -ErrorAction SilentlyContinue
           Expand-Archive -Path C:\novnc.zip -DestinationPath C:\ -Force
@@ -166,19 +159,31 @@ jobs:
       - name: Windows - Start TightVNC & Browser Link
         if: ${{ runner.os == 'Windows' }}
         shell: pwsh
+        env:
+          VNC_PASSWORD: ${{ secrets.VNC_PASSWORD }}
         run: |
           if (-not (Get-Service -Name "tvnserver" -ErrorAction SilentlyContinue)) {
             Start-Process "C:\Program Files\TightVNC\tvnserver.exe" -ArgumentList "-install -silent" -Wait
           }
+          # Encrypt first 8 bytes of VNC_PASSWORD with TightVNC's standard DES key (bit-reversed)
+          $pwBytes = New-Object byte[] 8
+          $raw = [System.Text.Encoding]::ASCII.GetBytes($env:VNC_PASSWORD)
+          $len = [Math]::Min($raw.Length, 8)
+          [Array]::Copy($raw, $pwBytes, $len)
+          if ($raw.Length -gt 8) {
+            Write-Host "Note: TightVNC only uses the first 8 characters of VNC_PASSWORD."
+          }
+          $des = [System.Security.Cryptography.DES]::Create()
+          $des.Mode = [System.Security.Cryptography.CipherMode]::ECB
+          $des.Padding = [System.Security.Cryptography.PaddingMode]::None
+          $des.Key = [byte[]](0xE8, 0x4A, 0xD6, 0x60, 0xC4, 0x72, 0x1A, 0xE0)
+          $encBytes = $des.CreateEncryptor().TransformFinalBlock($pwBytes, 0, 8)
+          $des.Dispose()
           New-Item -Path "HKLM:\SOFTWARE\TightVNC\Server" -Force | Out-Null
           Set-ItemProperty -Path "HKLM:\SOFTWARE\TightVNC\Server" -Name "AcceptRfbConnections" -Value 1 -Type DWord
           Set-ItemProperty -Path "HKLM:\SOFTWARE\TightVNC\Server" -Name "AllowLoopback" -Value 1 -Type DWord
           Set-ItemProperty -Path "HKLM:\SOFTWARE\TightVNC\Server" -Name "UseVncAuthentication" -Value 1 -Type DWord
-          $hasPw = Get-ItemProperty -Path "HKLM:\SOFTWARE\TightVNC\Server" -Name "Password" -ErrorAction SilentlyContinue
-          if (-not $hasPw) {
-            Write-Host "ERROR: TightVNC Password registry key was not set during install."
-            exit 1
-          }
+          Set-ItemProperty -Path "HKLM:\SOFTWARE\TightVNC\Server" -Name "Password" -Value $encBytes -Type Binary
           Restart-Service -Name "tvnserver" -Force
           Start-Sleep -Seconds 2
           Start-Process python -ArgumentList "-m websockify --web C:\noVNC 127.0.0.1:6080 127.0.0.1:5900" -RedirectStandardError "ws.log" -WindowStyle Hidden
